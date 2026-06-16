@@ -11,10 +11,10 @@ just hands it the file bytes and gets back a plain dict.
 from __future__ import annotations
 
 from core import cache, classify, generic, limits, narrate
-from core.engines import anomaly, chart, kpi, trend
+from core.engines import anomaly, chart, kpi, segment, trend
 from core.metadata import extract_metadata, load_dataframe
 from core.normalize import normalize
-from core.validate import has_numeric, validate_structure
+from core.validate import check_header, has_numeric, validate_structure
 from core.validate_entities import validate_entities
 
 
@@ -22,14 +22,17 @@ def _compute(df, column_info) -> tuple[dict, dict]:
     """Run Pass 1 (or the generic fallback) + all engines. Returns (classification, results)."""
     metadata = extract_metadata(df, column_info)
 
-    # Pass 1 only when there's a numeric column to anchor a domain analysis;
-    # otherwise (or on any classification failure) use the generic mapping.
+    # Heuristic-first (§8.4): only spend an AI call when a column is genuinely
+    # ambiguous. A confident, standard file is classified deterministically with
+    # no AI call. On any classification failure, fall back to the generic mapping.
     classification = None
-    if has_numeric(column_info):
+    source = "heuristic"
+    if has_numeric(column_info) and classify.needs_classification(column_info):
         try:
             classification = classify.classify_dataset(metadata)
+            source = "ai"
         except Exception:  # noqa: BLE001 — fall back deterministically (Phase 6 adds retry/breaker)
-            classification = None
+            classification, source = None, "heuristic"
     if classification is None:
         classification = generic.build_generic_classification(column_info)
 
@@ -40,7 +43,9 @@ def _compute(df, column_info) -> tuple[dict, dict]:
         "kpis": kpi.run_kpi(df, entities, column_info),
         "trend": trend.run_trend(df, entities, column_info),
         "anomalies": anomaly.run_anomaly(df, entities, column_info),
+        "segments": segment.run_segment(df, entities, column_info),
         "charts": chart.run_chart(df, entities, column_info)["charts"],
+        "classification_source": source,
     }
     return classification, results
 
@@ -50,6 +55,7 @@ def run(file_bytes: bytes, goal: str = "", description: str = "") -> dict:
     # 1. Fail-fast limits + parse + normalize (BEFORE validation).
     limits.check_upload_size(file_bytes)
     df = load_dataframe(file_bytes)
+    check_header(df)  # reject a file whose first row is data, not headers
     df, column_info = normalize(df)
     limits.check_dimensions(df)
     validate_structure(df)
@@ -71,6 +77,7 @@ def run(file_bytes: bytes, goal: str = "", description: str = "") -> dict:
         "kpis": results["kpis"],
         "trend": results["trend"],
         "anomalies": results["anomalies"],
+        "segments": results["segments"],
     }
     narrative_hash = cache.narrative_key(compute_hash, goal, description)
     narrative = cache.get_narrative(narrative_hash)
@@ -82,12 +89,14 @@ def run(file_bytes: bytes, goal: str = "", description: str = "") -> dict:
     # 4. Assemble the report.
     return {
         "dataset_type": classification.get("dataset_type"),
+        "classification_source": results.get("classification_source", "heuristic"),
         "entities": classification["entities"],
         "recommended_kpis": classification.get("recommended_kpis", []),
         "column_types": {c: i.get("inferred_type") for c, i in column_info.items()},
         "kpis": results["kpis"],
         "trend": results["trend"],
         "anomalies": results["anomalies"],
+        "segments": results["segments"],
         "charts": results["charts"],
         "narrative": narrative,
         "cache": {"compute_hit": compute_cached, "narrative_hit": narrative_cached},

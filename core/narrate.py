@@ -10,6 +10,7 @@ still renders — it's just less prose.
 from __future__ import annotations
 
 import json
+import sys
 
 from core import llm
 
@@ -36,7 +37,8 @@ def _facts(compact: dict) -> list[str]:
     for col, m in kpis.get("measures", {}).items():
         facts.append(
             f"{col}: total {m['sum']:,.2f}, average {m['mean']:,.2f}, "
-            f"min {m['min']:,.2f}, max {m['max']:,.2f} (n={m['count']})."
+            f"median {m.get('median', m['mean']):,.2f}, min {m['min']:,.2f}, "
+            f"max {m['max']:,.2f} (n={m['count']})."
         )
     for col, rng in kpis.get("date_ranges", {}).items():
         facts.append(f"{col} ranges from {rng['min']} to {rng['max']}.")
@@ -51,6 +53,27 @@ def _facts(compact: dict) -> list[str]:
             + (" (statistically significant)." if trend.get("significant") else ".")
         )
 
+    growth = trend.get("growth", {}) if isinstance(trend, dict) else {}
+    if growth.get("available") and growth.get("growth_rate") is not None:
+        facts.append(
+            f"{trend.get('measure_column')} changed {growth['growth_rate'] * 100:+.1f}% "
+            f"from {growth['first_period']['period']} to {growth['last_period']['period']}."
+        )
+
+    # One segmentation/Pareto headline (the primary category × measure) — kept
+    # bounded so the facts list doesn't explode.
+    for cat_col, measures_map in compact.get("segments", {}).get("by_category", {}).items():
+        for measure_col, seg in measures_map.items():
+            if seg["breakdown"]:
+                top = seg["breakdown"][0]
+                facts.append(
+                    f"Top {cat_col} by {measure_col}: {top['value']} "
+                    f"({top['share'] * 100:.0f}% of total); "
+                    f"top 3 = {seg['pareto']['top3_share'] * 100:.0f}%."
+                )
+            break
+        break
+
     flagged = compact.get("anomalies", {}).get("flagged", [])
     if flagged:
         cols = ", ".join(f["column"] for f in flagged)
@@ -58,14 +81,21 @@ def _facts(compact: dict) -> list[str]:
     return facts
 
 
-def _deterministic(compact: dict, facts: list[str]) -> dict:
-    """Python-templated report used when the LLM call can't be trusted."""
+def _deterministic(compact: dict, facts: list[str], reason: str = "") -> dict:
+    """Python-templated report used when the LLM call can't be trusted.
+
+    `reason` records WHY we fell back (model error, bad shape) so it's debuggable
+    instead of silently swallowed.
+    """
+    if reason:
+        print(f"[narrate] Pass 2 fell back to deterministic summary: {reason}", file=sys.stderr)
     return {
         "summary": " ".join(facts) if facts else "No computable metrics were found.",
         "key_findings": facts,
         "risks": [],
         "recommendations": [],
         "fallback": True,
+        "fallback_reason": reason,
     }
 
 
@@ -98,8 +128,8 @@ def narrate(compact: dict, goal: str = "", description: str = "") -> dict:
             temperature=0.3,
         )
         if not isinstance(result, dict) or "summary" not in result:
-            return _deterministic(compact, facts)
+            return _deterministic(compact, facts, "model returned unexpected shape")
         result["fallback"] = False
         return result
-    except Exception:  # noqa: BLE001 — any LLM/parse failure → deterministic report
-        return _deterministic(compact, facts)
+    except Exception as exc:  # noqa: BLE001 — any LLM/parse failure → deterministic report
+        return _deterministic(compact, facts, f"{type(exc).__name__}: {exc}")

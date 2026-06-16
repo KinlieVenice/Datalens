@@ -21,6 +21,33 @@ _MIN_POINTS = 6
 _T_CRITICAL = 2.0
 
 
+def _growth(frame: pd.DataFrame) -> dict:
+    """Period-over-period growth on a monthly resample (actionable, not just a direction).
+
+    Returns first/last period, the first→last growth rate (divide-by-zero
+    guarded), and a month-over-month percent-change list. Needs ≥ 2 months.
+    """
+    monthly = frame.set_index("date").resample("MS")["value"].sum().dropna()
+    if len(monthly) < 2:
+        return {"available": False, "reason": "need >= 2 months"}
+
+    first_v, last_v = float(monthly.iloc[0]), float(monthly.iloc[-1])
+    mom, prev = [], None
+    for period, value in monthly.items():
+        value = float(value)
+        if prev not in (None, 0):
+            mom.append({"period": str(period.date()), "change_pct": (value - prev) / prev})
+        prev = value
+
+    return {
+        "available": True,
+        "first_period": {"period": str(monthly.index[0].date()), "value": first_v},
+        "last_period": {"period": str(monthly.index[-1].date()), "value": last_v},
+        "growth_rate": (last_v - first_v) / first_v if first_v != 0 else None,
+        "mom": mom,
+    }
+
+
 def run_trend(df: pd.DataFrame, entities: list[dict], column_info: dict) -> dict:
     """Aggregate a measure over a date column and report a significant direction."""
     date_col = first_role_column(df, entities, "date")
@@ -40,6 +67,7 @@ def run_trend(df: pd.DataFrame, entities: list[dict], column_info: dict) -> dict
 
     series = frame.groupby("date")["value"].sum().sort_index()
     points = [{"period": str(idx.date()), "value": float(v)} for idx, v in series.items()]
+    growth = _growth(frame)
 
     n = len(series)
     if n < _MIN_POINTS:
@@ -50,6 +78,7 @@ def run_trend(df: pd.DataFrame, entities: list[dict], column_info: dict) -> dict
             "direction": "insufficient_data",
             "n_points": n,
             "points": points,
+            "growth": growth,
         }
 
     x = np.arange(n, dtype=float)
@@ -72,4 +101,5 @@ def run_trend(df: pd.DataFrame, entities: list[dict], column_info: dict) -> dict
         "significant": significant,
         "n_points": n,
         "points": points,
+        "growth": growth,
     }

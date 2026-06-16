@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
 
 from core import pipeline
 from core.metadata import ValidationError
@@ -21,6 +22,16 @@ app = FastAPI(
     "AI-written summary. The AI only sees a few sample rows; Python does all "
     "the math.",
     version="0.1.0",
+)
+
+# Dev CORS — the Vite dev server (and a built frontend) can call the API
+# directly. The Vite proxy also avoids CORS in `npm run dev`; this is a
+# belt-and-suspenders default. Tighten `allow_origins` before any real deploy.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 

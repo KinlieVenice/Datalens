@@ -21,12 +21,21 @@ def run_kpi(df: pd.DataFrame, entities: list[dict], column_info: dict) -> dict:
         series = pd.to_numeric(df[col], errors="coerce").dropna()
         if series.empty:
             continue
+        q = series.quantile([0.25, 0.5, 0.75, 0.90])
         result["measures"][col] = {
+            "count": int(series.count()),
             "sum": float(series.sum()),
             "mean": float(series.mean()),
+            # Distribution / spread — median + percentiles tell the real story on
+            # skewed business amounts where the mean alone misleads.
+            "median": float(series.median()),
+            "std": float(series.std()) if series.count() > 1 else 0.0,
             "min": float(series.min()),
+            "p25": float(q.loc[0.25]),
+            "p50": float(q.loc[0.50]),
+            "p75": float(q.loc[0.75]),
+            "p90": float(q.loc[0.90]),
             "max": float(series.max()),
-            "count": int(series.count()),
         }
 
     for col in columns_for_role(entities, "category"):

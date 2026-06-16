@@ -1,0 +1,51 @@
+"source_table","so_number","customer_code","region","territory","cusname_1","cusname_2","so_creationdate","so_creationtime","so_updatedate","so_amount","credit_status","ZDE_REMARKS","ZDE_REMARKS2","so_class","so_classname","so_cycle","category","rejection_reason","sdo_agent_code","sdo_inits","version","created_at","updated_at"
+"current","0000000123","0000000123","23","KEYA1B","CAB Enterprises",,"20231230",,,"1899.55","A",,,,,,,,,,,"27/6/2024 10:42:14",
+"current","0000000937","0001022539","13","SWL11","Roxas Clothing House & General","Merchandising","20240625","150628","20240726","4559.2","B","old pastdue eco 01/01/24-03/05/24 (test only for rejection)","strict cl due to insuff. bank ci info. (test only for rejection)","1000","FIREFLY","C06","REJECTED","12",,,,"27/6/2024 10:42:14","31/7/2024 08:31:00"
+"current","0000000939","0001022539","13","SWL11","Roxas Clothing House & General","Merchandising","20240625","150745","20240726","40835.4","B","old pastdue eco 01/01/24-03/05/24 (test only for rejection)","strict cl due to insuff. bank ci info. (test only for rejection)","1003","WIRE","C06","REJECTED","12",,,,"27/6/2024 10:42:14","31/7/2024 08:31:01"
+"current","0000001372","0001022743","01","NEL8","Edsel's Electrical Supply","","20230818","112625","00000000","0","B",,,"1029","ELECTRICAL ENCL","C0823","BOUNCED SO",,,,,"27/6/2024 10:42:14",
+"current","0000001467","0001022743","01","NEL8","Edsel's Electrical Supply",,"20231124","160447","20240726","0","B","Pastdue 09/05/2023 - 09/05/2023",,"1003","WIRE","C11","REJECTED","14","02","OAL",,"27/6/2024 10:42:14","26/7/2024 08:34:07"
+"current","0000001494","0001022543","15","VSSL6","Vl Maydolong Multi-Purpose Cooperat","","20240509","131618","00000000","0","B",,,"1003","WIRE","C0524","RELEASED",,,,,"27/6/2024 10:42:14",
+"current","0000001511","0001022763","16","TEMPO","RBC Electrical Supply",,"20240620","143900","20240812","950","A",,,"1000","FIREFLY","C06","REJECTED","18",,,,"12/8/2024 16:39:00",
+"current","0000001512","0001022559","08","MDSW1","Roadway Marketing",,"20240628","140909","20240724","0","B","with bounced check for replacement (test only for rejection)",,"1003","WIRE","C06","REJECTED","12",,,,"28/6/2024 14:09:10","24/7/2024 08:31:09"
+"current","0000001523","0001022743","01","NEL8","Edsel's Electrical Supply",,"20240807","165647","20240820","0","B",,"strict cl","1003","WIRE","C08","REJECTED","12","02","OAL",,"7/8/2024 16:56:48","20/8/2024 08:30:50"
+"current","0000001524","0001022731","14","VCETA1","Richworld Electrical and Industrial","Corporation","20240809","080227","20240820","0","B","collect ar then check",,"1010","LED","C08","REJECTED","12","01","BMR",,"9/8/2024 08:02:29","20/8/2024 08:30:57"
+"current","0000001526","0001022733","41","VWETA1","CCAC Enterprises",,"20240821","164236",,"0","B",,,"1003","WIRE","C08","BOUNCED SO",,"02","OGE",,"21/8/2024 16:42:37",
+"current","0000001527","0001022733","41","VWETA1","CCAC Enterprises",,"20240828","172007",,"0","B",,,"1003","WIRE","C08","BOUNCED SO",,"02","OGE",,"28/8/2024 17:20:08",
+"current","0000001529","0001022763","41","TEMPO","RBC Electrical Supply",,"20240909","132752","20240917","0","D",,,"1003","WIRE","C09","RELEASED",,,,,"9/9/2024 13:27:54","17/9/2024 09:31:40"
+"current","0000001530","0001022554","19","MDSE6","Chem Vest Commercial Trading",,"20240910","110617",,"0","B",,,"1000","FIREFLY","C09","BOUNCED SO",,,,,"10/9/2024 11:06:18",
+"current","0000001531","0001022554","19","MDSE6","Chem Vest Commercial Trading",,"20240910","110619",,"0","B",,,"1000","FIREFLY","C09","BOUNCED SO",,,,,"10/9/2024 11:06:20",
+"current","0000001532","0001022736","48","MDNT5","3Y3G Corp.",,"20240910","183353",,"0","B",,,"1012","SCHNEIDER","C09","BOUNCED SO",,,,,"10/9/2024 18:33:54",
+"current","0000001533","0001022538","13","SLTA2","Hong Enterprises - Naga",,"20240919","092600",,"0","B",,,"1000","FIREFLY","C09","BOUNCED SO",,,,,"19/9/2024 09:26:01",
+"current","0000001591","0001022510","09","SWL1","Kjed Hardware Trading",,"20250314","145746","20250424","0","D",,,"1000","FIREFLY","C03","RELEASED",,,,,"14/3/2025 14:57:47","24/4/2025 11:47:31"
+"current","0000001592","0001022527","11","SWL9","De Claro`s Const. Supply & Gen. Mds",,"20250319","131355","20250827","0","D",,,"1036","ABB","C03","RELEASED",,,,,"19/3/2025 13:13:56","27/8/2025 14:45:29"
+"current","0000001811","0001022527","11","SWL9","De Claro`s Const. Supply & Gen. Mds",,"20251001","152506",,"0","B",,,"1003","WIRE","C10","BOUNCED SO",,,,,"1/10/2025 15:25:08",
+"current","0000001812","0001022527","11","SWL9","De Claro`s Const. Supply & Gen. Mds",,"20251006","110515",,"0","B",,,"1001","ROYU","C10","BOUNCED SO",,,,,"6/10/2025 11:05:16",
+"current","0000001817","0001022451","01","NEL1","Mc John Builders Supply",,"20251021","134612",,"0","B",,,"1036","ABB","C10","BOUNCED SO",,"01","NAA",,"21/10/2025 13:46:13",
+"current","0000001818","0001022527","11","SWL9","De Claro`s Const. Supply & Gen. Mds",,"20251021","155343",,"0","B",,,"1039","XPERT","C10","BOUNCED SO",,,,,"21/10/2025 15:53:44",
+"current","0000001819","0001022527","11","SWL9","De Claro`s Const. Supply & Gen. Mds",,"20251021","182545",,"0","B",,,"1036","ABB","C10","BOUNCED SO",,,,,"21/10/2025 18:25:46",
+"current","0000001840","0001022451","01","NEL1","Mc John Builders Supply",,"20251028","163253",,"0","B",,,"1036","ABB","C10","BOUNCED SO",,"01","NAA",,"28/10/2025 16:32:54",
+"current","0000001885","0001022527","01","SWL9","De Claro`s Const. Supply & Gen. Mds",,"20260213","172520",,"0","B",,,"1010","LED",,"BOUNCED SO",,,,,"13/2/2026 17:25:22",
+"current","0000001888","0001022502","07","MM4","A.C. Deang Marketing",,"20260225","160234",,"0","B",,,"1036","ABB",,"BOUNCED SO",,,,,"25/2/2026 16:02:35",
+"current","0000001961","0001022502","07","MM4","A.C. Deang Marketing",,"20260313","125848",,"0","B",,,"1036","ABB",,"BOUNCED SO",,,,,"13/3/2026 12:58:49",
+"current","0000001962","0001022502","07","MM4","A.C. Deang Marketing",,"20260316","175849",,"0","B",,,"1036","ABB",,"BOUNCED SO",,,,,"16/3/2026 17:58:50",
+"current","0000001964","0001022502","07","MM4","A.C. Deang Marketing",,"20260323","143453",,"0","B",,,"1000","FIREFLY","C03","BOUNCED SO",,,,,"23/3/2026 14:34:55",
+"current","0000001965","0001022454","07","MMTA1","G. Reyes Hardware",,"20260407","004725",,"0","B",,,,,"C03","REJECTED",,,,,"7/4/2026 00:50:38",
+"current","0000001966","0001022454","07","MMTA1","G. Reyes Hardware",,"20260407","005211",,"0","B",,,,,"C03","REJECTED",,,,,"7/4/2026 00:53:27",
+"current","0000001967","0001022454","07","MMTA1","G. Reyes Hardware",,"20260407","010137",,"0","B",,,,,"C03","REJECTED",,,,,"7/4/2026 01:06:40",
+"current","0000001986","0001022763","41","MMTA1","RBC Electrical Supply",,"20260520","164058",,"0","B",,,"1003","WIRE","C08","BOUNCED SO",,,,,"20/5/2026 16:40:59",
+"current","0000001987","0001022554","19","MDSE6","Chem Vest Commercial Trading",,"20260520","165359",,"0","B",,,"1000","FIREFLY","C09","BOUNCED SO",,"01","MBA",,"20/5/2026 16:54:00",
+"current","0000001988","0001022554","19","MDSE6","Chem Vest Commercial Trading",,"20260520","165400",,"0","B",,,"1000","FIREFLY","C09","BOUNCED SO",,"01","MBA",,"20/5/2026 16:54:02",
+"current","0000001989","0001022538","52","SLTA2","Hong Enterprises - Naga",,"20260520","165852",,"0","B",,,"1013","ECOLUM","C09","BOUNCED SO",,,,,"20/5/2026 16:58:53",
+"current","0000001990","0001022538","52","SLTA2","Hong Enterprises - Naga",,"20260520","165852",,"0","B",,,"1013","ECOLUM","C09","BOUNCED SO",,,,,"20/5/2026 16:59:10",
+"current","0000001991","0001022538","52","SLTA2","Hong Enterprises - Naga",,"20260520","165854",,"0","B",,,"1000","FIREFLY","C09","BOUNCED SO",,,,,"20/5/2026 16:58:55",
+"current","0000001993","0001022510","09","SWL1","Kjed Hardware Trading",,"20260520","170854",,"0","B",,,"1033","HERKS","C01","BOUNCED SO",,"01","CNV",,"20/5/2026 17:08:55",
+"current","0000001994","0001022510","09","SWL1","Kjed Hardware Trading",,"20260520","170901",,"0","B",,,"1000","FIREFLY","C01","BOUNCED SO",,"01","CNV",,"20/5/2026 17:09:03",
+"current","0065000006","0001022578","27","PROF3A","Yuxing Construction Inc.",,"20200807","004420","20250929","11992.8","D",,,"1013","ECOLUM","C05","RELEASED",,,,,"29/9/2025 13:25:32",
+"current","0065000204","0001022514","08","MMTA2","Perlas Trading",,"20230123","131928","20251028","2032.22","A",,,"1001","ROYU 1","C01","RELEASED",,,,,"28/10/2025 09:29:11",
+"current","0065000251","0001022454","08","MMTA2","G. Reyes Hardware",,"20210226","103929","20250317","15.52","B",,,"1000","FIREFLY","C03","BOUNCED SO",,"01","ABC",,"17/3/2025 15:21:53",
+"current","0065000282","0001022454","01","NEL1","ABC CORPORATION",,"20240516","141118",,"5062.3","B",,,"1013","ECOLUM",,"REJECTED",,,,,"27/6/2024 10:42:14",
+"current","0065000283","0001022454","01","NEL1","ABC CORPORATION",,"20240516","141234",,"5062.3","B",,,"1013","ECOLUM",,"REJECTED",,,,,"27/6/2024 10:42:14",
+"current","0065000287","0001022454","01","NEL1","ABC CORPORATION",,"20240517","093249",,"5062.3","B",,,"1013","ECOLUM",,"BOUNCED SO",,,,,"27/6/2024 10:42:14",
+"current","0065000288","0001022454","01","NEL1",,,"20240517","094023","20240523","5062.3","D","","","1013","ECOLUM","","RELEASED","","","",,"27/6/2024 10:42:14",
+"current","0065000289","0001022454","01","NEL1","ABC CORPORATION",,"20240517","094249","20240523","5062.3","D",,,"1013","ECOLUM",,"RELEASED","12",,,,"27/6/2024 10:42:14","11/7/2024 10:39:01"
+"current","0065000291","0001022454","01","NEL1","ABC CORPORATION",,"20240517","094935",,"5062.3","B",,,"1013","ECOLUM",,"REJECTED","13",,,,"11/7/2024 10:29:38",

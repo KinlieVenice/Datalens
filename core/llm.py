@@ -41,8 +41,8 @@ def pass1_model() -> str:
 
 
 def pass2_model() -> str:
-    """Model ID for Pass 2 (narrative)."""
-    return os.environ.get("GEMINI_MODEL_PASS2", "gemini-3-flash-preview")
+    """Model ID for Pass 2 (narrative). Stable free-tier model by default."""
+    return os.environ.get("GEMINI_MODEL_PASS2", "gemini-2.5-flash")
 
 
 def generate_json(*, model: str, prompt: str, schema: dict, temperature: float = 0.0) -> dict:
