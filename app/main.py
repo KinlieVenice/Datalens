@@ -7,7 +7,7 @@ the endpoint with a CSV. Run with: `uvicorn app.main:app --reload`.
 from __future__ import annotations
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 
 from core import pipeline
 from core.metadata import ValidationError
@@ -31,15 +31,20 @@ def health() -> dict:
 
 
 @app.post("/analyze")
-async def analyze(file: UploadFile = File(...)) -> dict:
-    """Accept a CSV upload and return the full JSON report.
+async def analyze(
+    file: UploadFile = File(...),
+    description: str = Form("", description="Optional: what this dataset is (e.g. 'monthly Visayas sales')"),
+    goal: str = Form("", description="Optional: what to focus on (e.g. 'compare by region')"),
+) -> dict:
+    """Accept a CSV upload (+ optional description/goal) and return the report.
 
-    Returns 400 (with a clear message) for input that fails validation;
-    502 if the LLM call fails.
+    The description and goal sharpen the narrative and key the narrative cache,
+    so re-running with a new goal only re-runs the cheap Pass 2. Returns 400 for
+    input that fails validation; 502 if the analysis fails unexpectedly.
     """
     file_bytes = await file.read()
     try:
-        return pipeline.run(file_bytes)
+        return pipeline.run(file_bytes, goal=goal, description=description)
     except ValidationError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:  # noqa: BLE001 — Phase 6 adds retries/fallbacks/breaker

@@ -2,7 +2,8 @@
 the LLM needs for Pass 1.
 
 The LLM only ever sees this small payload (column names, types, a few sample
-rows) — never the full dataset. That's the cost and privacy lever.
+rows) — never the full dataset. Sample cells and headers are sanitized first to
+neutralize formula/prompt injection. That's the cost and privacy lever.
 """
 
 from __future__ import annotations
@@ -23,9 +24,8 @@ class ValidationError(Exception):
 def load_dataframe(file_bytes: bytes) -> pd.DataFrame:
     """Parse raw CSV bytes into a pandas DataFrame.
 
-    Raises ValidationError if the bytes aren't a readable, non-empty CSV.
-    (Messy-type normalization — currency symbols, comma decimals, dates — is
-    Phase 2; here we just need a clean parse.)
+    Raises ValidationError if the bytes aren't a readable, non-empty CSV. Type
+    normalization (currency, decimals, dates) happens next, in core.normalize.
     """
     if not file_bytes:
         raise ValidationError("The uploaded file is empty.")
@@ -38,16 +38,21 @@ def load_dataframe(file_bytes: bytes) -> pd.DataFrame:
     return df
 
 
-def extract_metadata(df: pd.DataFrame, sample_size: int = 5) -> dict:
-    """Build the compact metadata payload sent to the LLM for classification.
+def extract_metadata(df: pd.DataFrame, column_info: dict, sample_size: int = 5) -> dict:
+    """Build the compact, sanitized metadata payload sent to the LLM.
 
-    Returns column names, their inferred pandas dtypes, the row count, and a
-    handful of sample rows — never the whole dataset.
+    Includes the normalized `inferred_type` per column (from core.normalize), so
+    Pass 1 classifies against real types, plus a few sanitized sample rows.
     """
-    sample = df.head(sample_size).where(pd.notna(df.head(sample_size)), None)
+    # Import here to avoid a circular import (limits imports ValidationError above).
+    from core.limits import sanitize_cell, sanitize_record
+
+    head = df.head(sample_size).where(pd.notna(df.head(sample_size)), None)
+    sample_rows = [sanitize_record(r) for r in head.to_dict(orient="records")]
+
     return {
-        "columns": [str(c) for c in df.columns],
-        "dtypes": {str(c): str(t) for c, t in df.dtypes.items()},
+        "columns": [sanitize_cell(str(c)) for c in df.columns],
+        "inferred_types": {str(c): column_info.get(str(c), {}).get("inferred_type") for c in df.columns},
         "row_count": int(len(df)),
-        "sample_rows": sample.to_dict(orient="records"),
+        "sample_rows": sample_rows,
     }

@@ -11,10 +11,10 @@ import pandas as pd
 from core.engines._util import first_role_column, numeric_measure_columns
 
 
-def run_chart(df: pd.DataFrame, entities: list[dict]) -> dict:
+def run_chart(df: pd.DataFrame, entities: list[dict], column_info: dict) -> dict:
     """Build a small list of ECharts option objects from the entity mix."""
     charts = []
-    measures = numeric_measure_columns(df, entities)
+    measures = numeric_measure_columns(df, entities, column_info)
     if not measures:
         return {"charts": charts}
     measure_col = measures[0]

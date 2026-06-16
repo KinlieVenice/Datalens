@@ -1,9 +1,9 @@
-"""Minimal schema gate for Phase 1.
+"""Schema gate — runs AFTER normalization (so ₱4,000 already counts as numeric).
 
-Reject obviously-unanalyzable input *before* spending an LLM call. This is the
-"fail fast" principle: cheap checks up front so we never pay to analyze a
-broken file. (The richer gate — run after type normalization, with per-column
-null/encoding checks — comes in Phase 2.)
+Phase 2 split: a hard structural gate that raises (truly unanalyzable input),
+plus a soft signal for "no numeric columns" — which is no longer an error.
+A categorical-only file (orders + statuses) is analyzable via counts, so the
+pipeline routes it to the `generic` path instead of rejecting it.
 """
 
 from __future__ import annotations
@@ -13,23 +13,19 @@ import pandas as pd
 from core.metadata import ValidationError
 
 
-def validate_schema(df: pd.DataFrame) -> None:
-    """Raise ValidationError if the dataframe can't be analyzed.
+def validate_structure(df: pd.DataFrame) -> None:
+    """Raise ValidationError only for input that can't be analyzed at all.
 
-    Phase 1 rules: must have a header with named columns, at least one row,
-    and at least one numeric column (otherwise there's nothing to compute).
+    Rules: must have named columns, at least one row, and not be entirely null.
     """
     if len(df.columns) == 0:
         raise ValidationError("The file has no columns / header row.")
     if len(df) == 0:
         raise ValidationError("The file has no data rows.")
+    if df.isna().all().all():
+        raise ValidationError("The file has no usable values (everything is empty).")
 
-    numeric_cols = df.select_dtypes(include="number").columns
-    if len(numeric_cols) == 0:
-        # Phase 2 will route this to a count-based 'generic' analysis instead
-        # of rejecting. For the walking skeleton we keep it a hard error.
-        raise ValidationError(
-            "No numeric columns found — DataLens needs at least one number "
-            "column to compute metrics. (Currency/percent parsing arrives in a "
-            "later version.)"
-        )
+
+def has_numeric(column_info: dict) -> bool:
+    """True if any column normalized to a numeric type (drives generic routing)."""
+    return any(info.get("inferred_type") == "numeric" for info in column_info.values())
