@@ -59,6 +59,15 @@ def pass1_model() -> str:
     return os.environ.get("GEMINI_MODEL_PASS1", "gemini-3.1-flash-lite")
 
 
+def pass1_fallback_model() -> str:
+    """Secondary Pass 1 model — tried if the primary is exhausted/overloaded.
+
+    Free-tier quotas are PER-MODEL, so a different model often still has capacity
+    when the primary hits a 429/503.
+    """
+    return os.environ.get("GEMINI_MODEL_PASS1_FALLBACK", "gemini-2.5-flash")
+
+
 def pass2_model() -> str:
     """Model ID for Pass 2 (narrative). Stable free-tier model by default."""
     return os.environ.get("GEMINI_MODEL_PASS2", "gemini-2.5-flash")

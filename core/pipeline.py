@@ -18,20 +18,20 @@ from core.validate import check_header, has_numeric, validate_structure
 from core.validate_entities import validate_entities
 
 
-def _compute(df, column_info) -> tuple[dict, dict]:
+def _compute(df, column_info, goal: str, description: str) -> tuple[dict, dict]:
     """Run Pass 1 (or the generic fallback) + all engines. Returns (classification, results)."""
     metadata = extract_metadata(df, column_info)
 
-    # Heuristic-first (§8.4): only spend an AI call when a column is genuinely
-    # ambiguous. A confident, standard file is classified deterministically with
-    # no AI call. On any classification failure, fall back to the generic mapping.
+    # Pass 1 is goal-aware, so it runs on every report with numeric columns to
+    # tailor the metric per measure + the goal's primary breakdown. The
+    # deterministic heuristic stays as the failure fallback (not the default).
     classification = None
     source = "heuristic"
-    if has_numeric(column_info) and classify.needs_classification(column_info):
+    if has_numeric(column_info):
         try:
-            classification = classify.classify_dataset(metadata)
+            classification = classify.classify_dataset(metadata, goal, description)
             source = "ai"
-        except Exception:  # noqa: BLE001 — fall back deterministically (Phase 6 adds retry/breaker)
+        except Exception:  # noqa: BLE001 — fall back deterministically
             classification, source = None, "heuristic"
     if classification is None:
         classification = generic.build_generic_classification(column_info)
@@ -39,19 +39,35 @@ def _compute(df, column_info) -> tuple[dict, dict]:
     classification = validate_entities(classification, df, column_info)
     entities = classification["entities"]
 
+    # Metric per measure (sum/average) + the goal-relevant breakdown to lead with.
+    aggregations = {
+        m["column"]: m["aggregation"]
+        for m in classification.get("measure_aggregations", [])
+        if isinstance(m, dict) and m.get("column") and m.get("aggregation")
+    }
+    primary = classification.get("primary_breakdown")
+
     results = {
         "kpis": kpi.run_kpi(df, entities, column_info),
         "trend": trend.run_trend(df, entities, column_info),
         "anomalies": anomaly.run_anomaly(df, entities, column_info),
-        "segments": segment.run_segment(df, entities, column_info),
+        "segments": segment.run_segment(df, entities, column_info, aggregations, primary),
         "charts": chart.run_chart(df, entities, column_info)["charts"],
         "classification_source": source,
     }
     return classification, results
 
 
-def run(file_bytes: bytes, goal: str = "", description: str = "") -> dict:
-    """Run a CSV through the full pipeline and return the assembled JSON report."""
+def run(file_bytes: bytes, goal: str = "", description: str = "", publish=None) -> dict:
+    """Run a CSV through the full pipeline and return the assembled JSON report.
+
+    `publish(event, data)` is an optional callback used to stream progress (SSE):
+    the fast computed sections are emitted first, then the slow AI narrative — so
+    the browser shows KPIs/charts before the narrative finishes. For the plain
+    synchronous endpoint it defaults to a no-op.
+    """
+    emit = publish or (lambda event, data: None)
+
     # 1. Fail-fast limits + parse + normalize (BEFORE validation).
     limits.check_upload_size(file_bytes)
     df = load_dataframe(file_bytes)
@@ -59,19 +75,35 @@ def run(file_bytes: bytes, goal: str = "", description: str = "") -> dict:
     df, column_info = normalize(df)
     limits.check_dimensions(df)
     validate_structure(df)
+    emit("status", {"stage": "computing"})
 
-    # 2. Compute tier (cached on file bytes + pipeline version).
-    compute_hash = cache.compute_key(file_bytes)
+    # 2. Compute tier (cached on file bytes + goal + description + pipeline version,
+    #    because Pass 1 is goal-aware).
+    compute_hash = cache.compute_key(file_bytes, goal, description)
     cached = cache.get_compute(compute_hash)
     if cached is not None:
         classification, results = cached
         compute_cached = True
     else:
-        classification, results = _compute(df, column_info)
+        classification, results = _compute(df, column_info, goal, description)
         cache.set_compute(compute_hash, (classification, results))
         compute_cached = False
 
-    # 3. Narrative tier (cached on compute hash + goal + description).
+    # Emit the fast, computed pieces immediately (KPIs first).
+    emit("meta", {
+        "dataset_type": classification.get("dataset_type"),
+        "classification_source": results.get("classification_source", "heuristic"),
+        "entities": classification["entities"],
+        "recommended_kpis": classification.get("recommended_kpis", []),
+        "column_types": {c: i.get("inferred_type") for c, i in column_info.items()},
+    })
+    emit("kpis", results["kpis"])
+    emit("trend", results["trend"])
+    emit("anomalies", results["anomalies"])
+    emit("segments", results["segments"])
+    emit("charts", results["charts"])
+
+    # 3. Narrative tier (cached on compute hash + goal + description) — the slow part.
     compact = {
         "dataset_type": classification.get("dataset_type"),
         "kpis": results["kpis"],
@@ -83,11 +115,17 @@ def run(file_bytes: bytes, goal: str = "", description: str = "") -> dict:
     narrative = cache.get_narrative(narrative_hash)
     narrative_cached = narrative is not None
     if narrative is None:
+        emit("status", {"stage": "narrating"})
         narrative = narrate.narrate(compact, goal, description)
-        cache.set_narrative(narrative_hash, narrative)
+        # Don't cache a degraded result (the deterministic fallback template) —
+        # otherwise a transient Gemini failure gets served for the whole TTL.
+        # Let the next request retry instead.
+        if not narrative.get("fallback"):
+            cache.set_narrative(narrative_hash, narrative)
+    emit("narrative", narrative)
 
     # 4. Assemble the report.
-    return {
+    report = {
         "dataset_type": classification.get("dataset_type"),
         "classification_source": results.get("classification_source", "heuristic"),
         "entities": classification["entities"],
@@ -101,3 +139,5 @@ def run(file_bytes: bytes, goal: str = "", description: str = "") -> dict:
         "narrative": narrative,
         "cache": {"compute_hit": compute_cached, "narrative_hit": narrative_cached},
     }
+    emit("done", {"cache": report["cache"]})
+    return report

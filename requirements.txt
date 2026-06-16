@@ -8,3 +8,4 @@ pandas>=2.2              # all the math runs here (KPIs, trends, anomalies)
 google-genai>=0.3        # Gemini SDK — used ONLY in core/llm.py
 python-dotenv>=1.0       # load GEMINI_API_KEY from a .env file in local dev
 pydantic>=2.7            # request/response models
+redis>=5.0               # cache + SSE progress stream (Phase 3b); includes redis.asyncio

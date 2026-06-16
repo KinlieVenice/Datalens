@@ -9,14 +9,22 @@ category.
 
 from __future__ import annotations
 
+from core.engines._util import default_aggregation
+
 
 def build_generic_classification(column_info: dict) -> dict:
-    """Build a {dataset_type, entities, recommended_kpis} dict from column types."""
+    """Build a classification dict from column types (the AI-free fallback).
+
+    Includes heuristic `measure_aggregations` so dynamic breakdowns still work
+    without the AI; `primary_breakdown` is None (no goal interpretation here).
+    """
     entities = []
+    measure_aggregations = []
     for col, info in column_info.items():
         kind = info.get("inferred_type")
         if kind == "numeric":
             entities.append({"role": "amount", "column": col})
+            measure_aggregations.append({"column": col, "aggregation": default_aggregation(col)})
         elif kind == "date":
             entities.append({"role": "date", "column": col})
         elif kind == "id":
@@ -33,4 +41,6 @@ def build_generic_classification(column_info: dict) -> dict:
             "Distinct values per category",
             "Date range",
         ],
+        "measure_aggregations": measure_aggregations,
+        "primary_breakdown": None,
     }

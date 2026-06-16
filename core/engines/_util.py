@@ -7,12 +7,24 @@ Pass 1 mislabeled it.
 
 from __future__ import annotations
 
+import re
+
 import pandas as pd
 
 from core.validate_entities import columns_for_role
 
 # Roles that represent a numeric quantity worth aggregating.
 MEASURE_ROLES = {"amount", "measure", "value", "revenue", "sales", "price", "total", "cost"}
+
+# Column-name hints that a measure should be AVERAGED, not summed (summing a
+# rate/percentage/price is meaningless). Used as the heuristic fallback when the
+# AI didn't specify an aggregation.
+_AVERAGE_HINT = re.compile(r"(rate|ratio|percent|pct|price|margin|score|avg|average|mean|discount)", re.I)
+
+
+def default_aggregation(column_name: str) -> str:
+    """Heuristic metric for a measure column: 'average' for rate-like names, else 'sum'."""
+    return "average" if _AVERAGE_HINT.search(str(column_name)) else "sum"
 
 
 def numeric_columns(column_info: dict) -> list[str]:

@@ -1,0 +1,10 @@
+# Phase 3b: just Redis (cache + SSE progress stream). Run with:
+#   docker compose up -d
+# Then run the API and frontend locally as usual. The full multi-service
+# topology (proxy + api + worker) arrives in Phase 4.
+services:
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    restart: unless-stopped

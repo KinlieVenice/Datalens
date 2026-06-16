@@ -1,6 +1,6 @@
 <script setup>
 import { ref } from "vue";
-import { analyze } from "./api";
+import { analyzeStream } from "./api";
 import UploadForm from "./components/UploadForm.vue";
 import KpiCards from "./components/KpiCards.vue";
 import ChartsPanel from "./components/ChartsPanel.vue";
@@ -8,20 +8,47 @@ import SegmentsPanel from "./components/SegmentsPanel.vue";
 import InsightsPanel from "./components/InsightsPanel.vue";
 
 const loading = ref(false);
+const stage = ref("");
 const error = ref("");
 const report = ref(null);
 
-async function run({ file, description, goal }) {
+function run({ file, description, goal }) {
   loading.value = true;
   error.value = "";
-  report.value = null;
-  try {
-    report.value = await analyze(file, description, goal);
-  } catch (e) {
-    error.value = e.message;
-  } finally {
-    loading.value = false;
-  }
+  stage.value = "starting";
+  // Start with an empty shell so panels can fill in as events arrive.
+  report.value = {
+    kpis: null,
+    trend: null,
+    charts: [],
+    segments: null,
+    narrative: null,
+    cache: null,
+  };
+
+  analyzeStream(file, description, goal, {
+    onEvent(type, data) {
+      const r = report.value;
+      if (type === "status") stage.value = data.stage || "";
+      else if (type === "meta") Object.assign(r, data);
+      else if (type === "kpis") r.kpis = data;
+      else if (type === "trend") r.trend = data;
+      else if (type === "anomalies") r.anomalies = data;
+      else if (type === "segments") r.segments = data;
+      else if (type === "charts") r.charts = data;
+      else if (type === "narrative") r.narrative = data;
+      else if (type === "done") {
+        r.cache = data.cache;
+        loading.value = false;
+        stage.value = "";
+      }
+    },
+    onError(message) {
+      error.value = message;
+      loading.value = false;
+      stage.value = "";
+    },
+  });
 }
 </script>
 
@@ -38,10 +65,12 @@ async function run({ file, description, goal }) {
     <UploadForm :loading="loading" @run="run" />
 
     <p v-if="error" class="error">⚠️ {{ error }}</p>
-    <p v-if="loading" class="loading">Analyzing…</p>
+    <p v-if="loading" class="loading">
+      Analyzing…<template v-if="stage"> ({{ stage }})</template>
+    </p>
 
     <div v-if="report" class="report">
-      <div class="meta">
+      <div v-if="report.dataset_type" class="meta">
         <span class="pill">{{ report.dataset_type }}</span>
         <span class="pill" :class="report.classification_source">
           classified: {{ report.classification_source }}
@@ -50,10 +79,13 @@ async function run({ file, description, goal }) {
           cache hit
         </span>
       </div>
-      <KpiCards :kpis="report.kpis" :trend="report.trend" />
+
+      <KpiCards v-if="report.kpis" :kpis="report.kpis" :trend="report.trend" />
       <ChartsPanel :charts="report.charts" />
       <SegmentsPanel :segments="report.segments" />
-      <InsightsPanel :narrative="report.narrative" />
+
+      <InsightsPanel v-if="report.narrative" :narrative="report.narrative" />
+      <p v-else-if="loading" class="pending">Generating the written summary…</p>
     </div>
   </div>
 </template>
@@ -81,6 +113,10 @@ header h1 {
 }
 .loading {
   color: #555;
+}
+.pending {
+  color: #888;
+  font-style: italic;
 }
 .meta {
   display: flex;

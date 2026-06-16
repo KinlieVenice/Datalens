@@ -33,30 +33,53 @@ _CLASSIFY_SCHEMA = {
             },
         },
         "recommended_kpis": {"type": "ARRAY", "items": {"type": "STRING"}},
+        # Per measure: the metric that's meaningful for that column.
+        "measure_aggregations": {
+            "type": "ARRAY",
+            "items": {
+                "type": "OBJECT",
+                "properties": {
+                    "column": {"type": "STRING"},
+                    "aggregation": {"type": "STRING", "enum": ["sum", "average"]},
+                },
+                "required": ["column", "aggregation"],
+            },
+        },
+        # The single breakdown that best answers the user's goal (lead with it).
+        "primary_breakdown": {
+            "type": "OBJECT",
+            "properties": {
+                "dimension": {"type": "STRING"},
+                "measure": {"type": "STRING"},
+            },
+        },
     },
-    "required": ["dataset_type", "entities", "recommended_kpis"],
+    "required": ["dataset_type", "entities", "recommended_kpis", "measure_aggregations"],
 }
 
 
-def _build_prompt(metadata: dict) -> str:
-    """Compose the Pass 1 instruction from the dataset metadata."""
+def _build_prompt(metadata: dict, goal: str, description: str) -> str:
+    """Compose the Pass 1 instruction from the dataset metadata + the user's intent."""
     return (
-        "You are a data analyst classifying a business spreadsheet.\n"
-        "Given the column names, their inferred types, and a few sample rows, "
-        "return:\n"
-        "- dataset_type: a short label (e.g. 'sales', 'inventory', 'hr', "
-        "'generic').\n"
-        "- entities: map columns to business roles. Use roles: 'amount' "
-        "(money/measure to aggregate), 'date', 'category', 'id'.\n"
-        "- recommended_kpis: 3-6 short KPI names worth computing.\n\n"
+        "You are a data analyst classifying a business spreadsheet and planning "
+        "the most useful analysis for the user's stated goal.\n\n"
+        f"Dataset description (from the user): {description}\n"
+        f"Analysis goal (from the user): {goal}\n\n"
+        "Given the column names, inferred types, and sample rows, return:\n"
+        "- dataset_type: a short label (e.g. 'sales', 'inventory', 'hr').\n"
+        "- entities: map columns to roles 'amount' (money/measure), 'date', "
+        "'category', 'id'.\n"
+        "- recommended_kpis: 3-6 short KPI names.\n"
+        "- measure_aggregations: for EACH measure column, the metric that makes "
+        "sense — 'sum' for additive amounts/quantities, 'average' for rates, "
+        "percentages, prices, ratios, or scores (summing those is meaningless).\n"
+        "- primary_breakdown: the ONE {dimension (a category column), measure} "
+        "pair that best answers the user's goal — this is shown first.\n\n"
         "RULES:\n"
-        "- Respect the inferred types below. A column inferred as 'id' is an "
-        "identifier or code (e.g. customer_code, so_number) — map it to 'id', "
-        "NEVER to 'amount'/'measure'. A column inferred as 'date' is a date — "
-        "map it to 'date', never 'amount'.\n"
-        "- Identifiers, codes, phone/order numbers, and dates must never be "
-        "treated as money to sum, even if they look numeric.\n"
-        "- Only include columns that exist in the list below.\n\n"
+        "- Respect the inferred types. A column inferred as 'id' is an identifier/"
+        "code (e.g. customer_code) — role 'id', NEVER 'amount'. A 'date' column is "
+        "a date, never 'amount'. Never sum identifiers, codes, or dates.\n"
+        "- Only reference columns that exist in the list below.\n\n"
         f"Columns and inferred types: {json.dumps(metadata['inferred_types'])}\n"
         f"Row count: {metadata['row_count']}\n"
         f"Sample rows: {json.dumps(metadata['sample_rows'], default=str)}\n"
@@ -73,15 +96,25 @@ def needs_classification(column_info: dict) -> bool:
     return any(info.get("ambiguous") for info in column_info.values())
 
 
-def classify_dataset(metadata: dict) -> dict:
-    """Run Pass 1 and return {dataset_type, entities, recommended_kpis}.
+def classify_dataset(metadata: dict, goal: str = "", description: str = "") -> dict:
+    """Run Pass 1 and return {dataset_type, entities, recommended_kpis,
+    measure_aggregations, primary_breakdown}.
 
-    temperature=0 so identical files classify identically (reproducibility).
+    Goal/description make it tailor the aggregation choices and the primary
+    breakdown. Tries the primary model, then a fallback model if it's exhausted/
+    overloaded (per-model free-tier quotas mean a different model may still have
+    capacity). Raises if all models fail — the pipeline then falls back to the
+    deterministic heuristic classification (the free floor). temperature=0 for
+    reproducibility.
     """
-    prompt = _build_prompt(metadata)
-    return llm.generate_json(
-        model=llm.pass1_model(),
-        prompt=prompt,
-        schema=_CLASSIFY_SCHEMA,
-        temperature=0.0,
-    )
+    prompt = _build_prompt(metadata, goal, description)
+    models = list(dict.fromkeys([llm.pass1_model(), llm.pass1_fallback_model()]))
+    last_exc = None
+    for model in models:
+        try:
+            return llm.generate_json(
+                model=model, prompt=prompt, schema=_CLASSIFY_SCHEMA, temperature=0.0
+            )
+        except Exception as exc:  # noqa: BLE001 — try next model, else re-raise
+            last_exc = exc
+    raise last_exc
