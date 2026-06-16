@@ -120,16 +120,25 @@ def _build_prompt(compact: dict, facts: list[str], goal: str, description: str) 
 def narrate(compact: dict, goal: str = "", description: str = "") -> dict:
     """Run Pass 2; fall back to a deterministic summary if the model fails."""
     facts = _facts(compact)
-    try:
-        result = llm.generate_json(
-            model=llm.pass2_model(),
-            prompt=_build_prompt(compact, facts, goal, description),
-            schema=_NARRATE_SCHEMA,
-            temperature=0.3,
-        )
-        if not isinstance(result, dict) or "summary" not in result:
-            return _deterministic(compact, facts, "model returned unexpected shape")
-        result["fallback"] = False
-        return result
-    except Exception as exc:  # noqa: BLE001 — any LLM/parse failure → deterministic report
-        return _deterministic(compact, facts, f"{type(exc).__name__}: {exc}")
+    prompt = _build_prompt(compact, facts, goal, description)
+
+    # Try the preferred model (with the client's built-in backoff/retry on 503),
+    # then a fallback model if it stays overloaded, then the deterministic
+    # template as a last resort. Dedupe in case both env vars are the same.
+    models = list(dict.fromkeys([llm.pass2_model(), llm.pass2_fallback_model()]))
+    last_reason = ""
+    for i, model in enumerate(models):
+        try:
+            result = llm.generate_json(
+                model=model, prompt=prompt, schema=_NARRATE_SCHEMA, temperature=0.3
+            )
+            if not isinstance(result, dict) or "summary" not in result:
+                last_reason = f"{model}: model returned unexpected shape"
+                continue
+            result["fallback"] = False
+            if i > 0:  # served by the fallback model, not the preferred one
+                result["narrated_by"] = model
+            return result
+        except Exception as exc:  # noqa: BLE001 — try next model, then template
+            last_reason = f"{model}: {type(exc).__name__}: {exc}"
+    return _deterministic(compact, facts, last_reason)

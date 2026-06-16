@@ -22,7 +22,13 @@ _client: genai.Client | None = None
 
 
 def _get_client() -> genai.Client:
-    """Lazily create and cache the Gemini client (needs GEMINI_API_KEY)."""
+    """Lazily create and cache the Gemini client (needs GEMINI_API_KEY).
+
+    Configured with a request timeout (so a hung call can't block forever) and
+    automatic **retry with exponential backoff + jitter** on transient errors
+    (408 / 429 / 5xx — including the 503 "high demand" overload). This is the
+    right response to a 503: wait briefly and retry, not fail.
+    """
     global _client
     if _client is None:
         api_key = os.environ.get("GEMINI_API_KEY")
@@ -31,7 +37,20 @@ def _get_client() -> genai.Client:
                 "GEMINI_API_KEY is not set. Copy .env.example to .env and add "
                 "your key from https://aistudio.google.com/apikey"
             )
-        _client = genai.Client(api_key=api_key)
+        _client = genai.Client(
+            api_key=api_key,
+            http_options=types.HttpOptions(
+                timeout=60_000,  # milliseconds — ceiling for a single request
+                retry_options=types.HttpRetryOptions(
+                    attempts=4,             # original + 3 retries
+                    initial_delay=1.0,      # seconds; grows 1 → 2 → 4 (capped)
+                    max_delay=10.0,
+                    exp_base=2.0,
+                    jitter=1.0,
+                    http_status_codes=[408, 429, 500, 502, 503, 504],
+                ),
+            ),
+        )
     return _client
 
 
@@ -43,6 +62,11 @@ def pass1_model() -> str:
 def pass2_model() -> str:
     """Model ID for Pass 2 (narrative). Stable free-tier model by default."""
     return os.environ.get("GEMINI_MODEL_PASS2", "gemini-2.5-flash")
+
+
+def pass2_fallback_model() -> str:
+    """Secondary Pass 2 model — tried if the preferred one stays overloaded (503)."""
+    return os.environ.get("GEMINI_MODEL_PASS2_FALLBACK", "gemini-3.1-flash-lite")
 
 
 def generate_json(*, model: str, prompt: str, schema: dict, temperature: float = 0.0) -> dict:
