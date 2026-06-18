@@ -11,7 +11,7 @@ import pandas as pd
 from core.metadata import ValidationError
 
 # Defaults — see DataLens-ARCHITECTURE.md §5.1.
-MAX_FILE_BYTES = 25 * 1024 * 1024  # 25 MB — OOM / cost protection
+MAX_FILE_BYTES = 100 * 1024 * 1024  # 100 MB — OOM / cost protection
 MAX_ROWS = 500_000                 # worker memory + token blowup
 MAX_COLUMNS = 100                  # Pass 1 sample-row token blowup
 MAX_SEGMENT_CARDINALITY = 50       # don't segment by a category with too many distinct values

@@ -42,13 +42,25 @@ _CLASSIFY_SCHEMA = {
                 "type": "OBJECT",
                 "properties": {
                     "title": {"type": "STRING"},
+                    "description": {"type": "STRING"},
                     "dimension": {"type": "STRING"},
+                    # Cross-tab: split the dimension by another category's values
+                    # (one column per value), cell = cross_value (default count).
+                    "split_by": {"type": "STRING"},
+                    "cross_value": {
+                        "type": "OBJECT",
+                        "properties": {
+                            "kind": {"type": "STRING", "enum": ["count", "measure"]},
+                            "column": {"type": "STRING"},
+                            "aggregation": {"type": "STRING", "enum": ["sum", "average"]},
+                        },
+                    },
                     "columns": {
                         "type": "ARRAY",
                         "items": {
                             "type": "OBJECT",
                             "properties": {
-                                "kind": {"type": "STRING", "enum": ["measure", "difference", "ratio", "share"]},
+                                "kind": {"type": "STRING", "enum": ["count", "measure", "difference", "ratio", "share"]},
                                 "label": {"type": "STRING"},
                                 "column": {"type": "STRING"},
                                 "left_column": {"type": "STRING"},
@@ -76,18 +88,21 @@ _CLASSIFY_SCHEMA = {
                 "properties": {
                     "type": {"type": "STRING", "enum": ["line", "area", "bar", "grouped_bar", "stacked_bar", "pie", "scatter"]},
                     "title": {"type": "STRING"},
+                    "description": {"type": "STRING"},
                     "x": {"type": "STRING"},
                     "x_kind": {"type": "STRING", "enum": ["date", "category", "numeric"]},
+                    # split_by → one series per the split category's values (counts/measure).
+                    "split_by": {"type": "STRING"},
                     "series": {
                         "type": "ARRAY",
                         "items": {
                             "type": "OBJECT",
                             "properties": {
+                                "kind": {"type": "STRING", "enum": ["count", "measure"]},
                                 "column": {"type": "STRING"},
                                 "aggregation": {"type": "STRING", "enum": ["sum", "average"]},
                                 "label": {"type": "STRING"},
                             },
-                            "required": ["column"],
                         },
                     },
                     "y": {"type": "STRING"},
@@ -112,25 +127,31 @@ def _build_prompt(metadata: dict, goal: str, description: str) -> str:
         "- entities: map columns to roles 'amount' (money/measure), 'date', "
         "'category', 'id'.\n"
         "- recommended_kpis: 3-6 short KPI names.\n"
-        "- tables: 1-3 tables that best answer the user's goal. Each table has a "
-        "`dimension` (a category column to group by) and `columns`. Column kinds:\n"
-        "    • measure: {column, aggregation} — 'sum' for additive amounts/"
-        "quantities, 'average' for rates/percentages/prices/ratios/scores.\n"
-        "    • difference: {left_column, right_column, aggregation} — agg(left) − "
-        "agg(right).\n"
-        "    • ratio: {numerator_column, denominator_column, aggregation, "
-        "as_percent} — agg(num) / agg(den).\n"
-        "    • share: {column} — each group's % of the column total.\n"
-        "  To COMPARE two measures, put them as columns in ONE table grouped by "
-        "the relevant dimension and add a `difference` and/or `ratio` column — do "
-        "NOT make a separate table per measure. Give each column a clear `label`. "
-        "Set `sort_by_label` to the most important column.\n"
-        "- charts: 1-4 charts that best SHOW the data for the goal. Pick the TYPE: "
-        "`line`/`area` for a measure over a date column (x_kind 'date'); `bar` for "
-        "one measure by category; `grouped_bar`/`stacked_bar` to COMPARE measures "
-        "by category (x_kind 'category', multiple `series`); `pie` for one "
-        "measure's composition by category; `scatter` for two numeric columns "
-        "(x_kind 'numeric', set `x` and `y`). `series` columns must be numeric.\n\n"
+        "- tables: 1-3 tables that best answer the user's goal. Each has a "
+        "`dimension` (category column), a one-sentence `description` (what it shows "
+        "+ what to learn), and either `columns` or a cross-tab. Column kinds:\n"
+        "    • count: {} — number of records per group (USE THIS when there is no "
+        "numeric measure, e.g. demographic data).\n"
+        "    • measure: {column, aggregation} — 'sum' for additive amounts, "
+        "'average' for rates/percentages/prices/scores.\n"
+        "    • difference / ratio / share — agg(left)−agg(right) / agg(num)/agg(den) "
+        "/ group's % of the column total.\n"
+        "  To COMPARE one category across another category's values (e.g. 'compare "
+        "male vs female'), use a CROSS-TAB: set `split_by` to the comparison "
+        "category (Sex) and `cross_value` to {kind:'count'} (or a measure) — this "
+        "makes one column per value (Male, Female). Also offer a simple count-by-"
+        "<that category> table. To compare two MEASURES, put them as columns in ONE "
+        "table with a `difference`/`ratio`. Give columns a `label`; set "
+        "`sort_by_label`.\n"
+        "- charts: 1-4 charts that best SHOW the data, each with a one-sentence "
+        "`description`. Pick the TYPE: `line`/`area` for a measure over a date "
+        "(x_kind 'date'); `bar`/`pie` for ONE thing by category — use a count "
+        "series ({kind:'count'}) when there's no measure; `grouped_bar`/"
+        "`stacked_bar` to COMPARE — either multiple measure `series`, or set "
+        "`split_by` to a category to get one series per its values (e.g. x=Job "
+        "Title, split_by=Sex, count = Male/Female bars per title); `scatter` for "
+        "two numeric columns (x_kind 'numeric', `x` and `y`). `series`/`y` columns "
+        "must be numeric (count needs none).\n\n"
         "RULES:\n"
         "- Respect the inferred types. A column inferred as 'id' is an identifier/"
         "code (e.g. customer_code) — role 'id', NEVER 'amount'. A 'date' column is "

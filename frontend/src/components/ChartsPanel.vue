@@ -10,6 +10,7 @@ defineProps({ charts: Array });
     <div class="charts">
       <div v-for="(c, i) in charts" :key="i" class="chart-card">
         <h3>{{ c.title }}</h3>
+        <p v-if="c.description" class="desc">{{ c.description }}</p>
         <v-chart class="chart" :option="c.option" autoresize />
       </div>
     </div>
@@ -34,8 +35,14 @@ h2 {
 }
 .chart-card h3 {
   font-size: 0.9rem;
-  margin: 0 0 0.5rem;
+  margin: 0 0 0.2rem;
   color: #444;
+}
+.chart-card .desc {
+  font-size: 0.78rem;
+  color: #777;
+  margin: 0 0 0.5rem;
+  line-height: 1.4;
 }
 .chart {
   height: 280px;

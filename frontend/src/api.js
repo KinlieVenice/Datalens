@@ -2,6 +2,7 @@
 
 const EVENT_TYPES = [
   "status",
+  "notes",
   "meta",
   "kpis",
   "trend",

@@ -15,6 +15,7 @@ function fmtCell(value, col) {
     <h2>Breakdowns</h2>
     <div v-for="(t, i) in tables" :key="i" class="table-block">
       <h3>{{ t.title }}</h3>
+      <p v-if="t.description" class="desc">{{ t.description }}</p>
       <table>
         <thead>
           <tr>
@@ -45,8 +46,14 @@ h2 {
 }
 h3 {
   font-size: 0.9rem;
-  margin: 1rem 0 0.35rem;
+  margin: 1rem 0 0.2rem;
   color: #444;
+}
+.desc {
+  font-size: 0.78rem;
+  color: #777;
+  margin: 0 0 0.4rem;
+  line-height: 1.4;
 }
 table {
   width: 100%;

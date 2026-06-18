@@ -10,11 +10,11 @@ just hands it the file bytes and gets back a plain dict.
 
 from __future__ import annotations
 
-from core import cache, classify, generic, limits, narrate
+from core import cache, classify, derive, generic, limits, narrate
 from core.engines import anomaly, chart, kpi, tables, trend
 from core.metadata import extract_metadata, load_dataframe
 from core.normalize import normalize
-from core.validate import check_header, has_numeric, validate_structure
+from core.validate import check_header, has_category, has_numeric, validate_structure
 from core.validate_entities import validate_entities
 
 
@@ -27,7 +27,7 @@ def _compute(df, column_info, goal: str, description: str) -> tuple[dict, dict]:
     # deterministic heuristic stays as the failure fallback (not the default).
     classification = None
     source = "heuristic"
-    if has_numeric(column_info):
+    if has_numeric(column_info) or has_category(column_info):
         try:
             classification = classify.classify_dataset(metadata, goal, description)
             source = "ai"
@@ -51,6 +51,31 @@ def _compute(df, column_info, goal: str, description: str) -> tuple[dict, dict]:
     return classification, results
 
 
+def _report_notes(column_info: dict, results: dict) -> list[str]:
+    """Plain-language reasons shown at the top when a section can't be built."""
+    notes = []
+    cats = [c for c, i in column_info.items() if i.get("inferred_type") == "categorical"]
+    dates = [c for c, i in column_info.items() if i.get("inferred_type") == "date"]
+    if not results["tables"]:
+        if not cats:
+            notes.append(
+                "No breakdown tables: this file has no category column to group by — "
+                "every column looks like an identifier, a date, or free text. Add a "
+                "column with repeating labels (e.g. region, department, status) to see breakdowns."
+            )
+        else:
+            notes.append("No breakdown tables matched this goal.")
+    if not results["charts"]:
+        if not cats and not dates:
+            notes.append(
+                "No charts: there's nothing to plot — no category or date for an axis, "
+                "and no measure or count to show."
+            )
+        else:
+            notes.append("No charts matched this goal.")
+    return notes
+
+
 def run(file_bytes: bytes, goal: str = "", description: str = "", publish=None) -> dict:
     """Run a CSV through the full pipeline and return the assembled JSON report.
 
@@ -66,6 +91,7 @@ def run(file_bytes: bytes, goal: str = "", description: str = "", publish=None) 
     df = load_dataframe(file_bytes)
     check_header(df)  # reject a file whose first row is data, not headers
     df, column_info = normalize(df)
+    df, column_info = derive.derive_columns(df, column_info)  # e.g. Age from a birthdate
     limits.check_dimensions(df)
     validate_structure(df)
     emit("status", {"stage": "computing"})
@@ -90,6 +116,8 @@ def run(file_bytes: bytes, goal: str = "", description: str = "", publish=None) 
         "recommended_kpis": classification.get("recommended_kpis", []),
         "column_types": {c: i.get("inferred_type") for c, i in column_info.items()},
     })
+    notes = _report_notes(column_info, results)
+    emit("notes", notes)
     emit("kpis", results["kpis"])
     emit("trend", results["trend"])
     emit("anomalies", results["anomalies"])
@@ -130,6 +158,7 @@ def run(file_bytes: bytes, goal: str = "", description: str = "", publish=None) 
         "tables": results["tables"],
         "charts": results["charts"],
         "narrative": narrative,
+        "notes": notes,
         "cache": {"compute_hit": compute_cached, "narrative_hit": narrative_cached},
     }
     emit("done", {"cache": report["cache"]})

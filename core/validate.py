@@ -59,3 +59,8 @@ def check_header(df: pd.DataFrame) -> None:
 def has_numeric(column_info: dict) -> bool:
     """True if any column normalized to a numeric type (drives generic routing)."""
     return any(info.get("inferred_type") == "numeric" for info in column_info.values())
+
+
+def has_category(column_info: dict) -> bool:
+    """True if any column is categorical — enables count-based analysis."""
+    return any(info.get("inferred_type") == "categorical" for info in column_info.values())

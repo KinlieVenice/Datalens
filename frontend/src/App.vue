@@ -23,6 +23,7 @@ function run({ file, description, goal }) {
     charts: [],
     tables: [],
     narrative: null,
+    notes: [],
     cache: null,
   };
 
@@ -30,6 +31,7 @@ function run({ file, description, goal }) {
     onEvent(type, data) {
       const r = report.value;
       if (type === "status") stage.value = data.stage || "";
+      else if (type === "notes") r.notes = data;
       else if (type === "meta") Object.assign(r, data);
       else if (type === "kpis") r.kpis = data;
       else if (type === "trend") r.trend = data;
@@ -80,6 +82,10 @@ function run({ file, description, goal }) {
         </span>
       </div>
 
+      <ul v-if="report.notes && report.notes.length" class="notes">
+        <li v-for="(n, i) in report.notes" :key="i">ℹ️ {{ n }}</li>
+      </ul>
+
       <KpiCards v-if="report.kpis" :kpis="report.kpis" :trend="report.trend" />
       <ChartsPanel :charts="report.charts" />
       <TablesPanel :tables="report.tables" />
@@ -117,6 +123,19 @@ header h1 {
 .pending {
   color: #888;
   font-style: italic;
+}
+.notes {
+  list-style: none;
+  margin: 0 0 1rem;
+  padding: 0.6rem 0.9rem;
+  background: #fff8e1;
+  border: 1px solid #ffe0a3;
+  border-radius: 8px;
+}
+.notes li {
+  font-size: 0.85rem;
+  color: #7a5a00;
+  line-height: 1.4;
 }
 .meta {
   display: flex;

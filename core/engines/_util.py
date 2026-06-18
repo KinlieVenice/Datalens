@@ -24,7 +24,10 @@ _AVERAGE_HINT = re.compile(r"(rate|ratio|percent|pct|price|margin|score|avg|aver
 
 def default_aggregation(column_name: str) -> str:
     """Heuristic metric for a measure column: 'average' for rate-like names, else 'sum'."""
-    return "average" if _AVERAGE_HINT.search(str(column_name)) else "sum"
+    name = str(column_name)
+    if name.strip().lower() == "age":  # summing ages is meaningless
+        return "average"
+    return "average" if _AVERAGE_HINT.search(name) else "sum"
 
 
 def numeric_columns(column_info: dict) -> list[str]:

@@ -1,9 +1,11 @@
 """Chart engine — the AI designs the charts, Python validates + computes + renders.
 
-Pass 1 returns chart specs (type + x + series). The model picks the chart TYPE
-that fits the data and goal; Python validates the untrusted spec against the real
-dataframe, computes the data in pandas, and emits ready-to-render ECharts options
-with shared styling. Falls back to sensible defaults when the AI gives none.
+Supports measure series, **count** series (frequency — for data with no numeric
+measure), and **split_by** (one series per another category's values, e.g. a
+Male/Female grouped bar per job title). The model picks the chart TYPE and the
+data; Python validates the untrusted spec, computes in pandas, and emits styled
+ECharts options. Each chart carries a short `description`. Falls back to sensible
+(measure or count) defaults when the AI gives none.
 """
 
 from __future__ import annotations
@@ -19,6 +21,7 @@ from core.engines._util import (
 
 _PALETTE = ["#2456c7", "#26a69a", "#ef6c00", "#7e57c2", "#c0392b", "#00897b", "#fbc02d", "#5c6bc0"]
 _TOP_N = 12
+_MAX_SPLIT = 8
 _MAX_CHARTS = 5
 _LINE_TYPES = {"line", "area"}
 _BAR_TYPES = {"bar", "grouped_bar", "stacked_bar"}
@@ -30,7 +33,6 @@ def _norm_agg(value) -> str:
 
 
 def _base_option() -> dict:
-    """Shared styling applied to every chart."""
     return {
         "color": _PALETTE,
         "tooltip": {"trigger": "axis"},
@@ -39,19 +41,30 @@ def _base_option() -> dict:
     }
 
 
-def _agg_series(df: pd.DataFrame, keys, col: str, agg: str) -> pd.Series:
-    v = pd.to_numeric(df[col], errors="coerce").groupby(keys)
-    return v.sum() if agg == "sum" else v.mean()
+def _series_value(df, keys, spec, numeric):
+    """A single series spec → (Series indexed by keys, label), or None if invalid."""
+    if (spec or {}).get("kind") == "count":
+        return df.groupby(keys).size(), (spec.get("label") or "Count")
+    col = (spec or {}).get("column")
+    if col not in numeric:
+        return None
+    g = pd.to_numeric(df[col], errors="coerce").groupby(keys)
+    s = g.sum() if _norm_agg(spec.get("aggregation")) == "sum" else g.mean()
+    return s, (spec.get("label") or col)
 
 
-def _categories_and_series(df, x, series_specs, x_is_date):
-    """Aggregate each series over x → (category labels, [{label, data[]}])."""
+def _categories_and_series(df, x, series_specs, x_is_date, numeric):
     keys = pd.to_datetime(df[x], errors="coerce") if x_is_date else df[x]
-    aggs = {
-        (s.get("label") or s["column"]): _agg_series(df, keys, s["column"], _norm_agg(s.get("aggregation")))
-        for s in series_specs
-    }
-    frame = pd.DataFrame(aggs).dropna(how="all")
+    cols = {}
+    for spec in series_specs or []:
+        if not isinstance(spec, dict):
+            continue
+        res = _series_value(df, keys, spec, numeric)
+        if res is not None:
+            cols[res[1]] = res[0]
+    if not cols:
+        return [], []
+    frame = pd.DataFrame(cols).dropna(how="all")
     if frame.empty:
         return [], []
     if x_is_date:
@@ -60,15 +73,42 @@ def _categories_and_series(df, x, series_specs, x_is_date):
     else:
         frame = frame.sort_values(frame.columns[0], ascending=False).head(_TOP_N)
         cats = [str(i) for i in frame.index]
-    series = [
-        {"label": label, "data": [None if pd.isna(v) else float(v) for v in frame[label].tolist()]}
-        for label in frame.columns
-    ]
+    series = [{"label": c, "data": [None if pd.isna(v) else float(v) for v in frame[c].tolist()]} for c in frame.columns]
     return cats, series
 
 
-def _pie_data(df, x, series_spec):
-    s = _agg_series(df, df[x], series_spec["column"], _norm_agg(series_spec.get("aggregation")))
+def _split_series(df, x, split_by, metric_spec, x_is_date, numeric):
+    """One series per top `split_by` value; value = count (default) or measure."""
+    keys = pd.to_datetime(df[x], errors="coerce") if x_is_date else df[x]
+    col = (metric_spec or {}).get("column")
+    if (metric_spec or {}).get("kind") == "measure" and col in numeric:
+        pt = df.assign(_x=keys).pivot_table(
+            index="_x", columns=split_by, values=col,
+            aggfunc=("sum" if _norm_agg(metric_spec.get("aggregation")) == "sum" else "mean"),
+        )
+    else:
+        pt = pd.crosstab(keys, df[split_by])
+    if pt.empty:
+        return [], []
+    keep = list(pt.sum(axis=0).sort_values(ascending=False).head(_MAX_SPLIT).index)
+    pt = pt[keep]
+    if x_is_date:
+        pt = pt.sort_index()
+        cats = [str(i.date()) if hasattr(i, "date") else str(i) for i in pt.index]
+    else:
+        pt = pt.assign(_t=pt.sum(axis=1)).sort_values("_t", ascending=False).drop(columns="_t").head(_TOP_N)
+        cats = [str(i) for i in pt.index]
+    series = [{"label": str(c), "data": [None if pd.isna(v) else float(v) for v in pt[c].tolist()]} for c in pt.columns]
+    return cats, series
+
+
+def _pie_data(df, x, spec, numeric):
+    if (spec or {}).get("kind") == "count" or not (spec or {}).get("column"):
+        s = df.groupby(df[x]).size()
+    else:
+        col = spec["column"]
+        g = pd.to_numeric(df[col], errors="coerce").groupby(df[x])
+        s = g.sum() if _norm_agg(spec.get("aggregation")) == "sum" else g.mean()
     s = s.dropna().sort_values(ascending=False)
     if s.empty:
         return []
@@ -80,17 +120,15 @@ def _pie_data(df, x, series_spec):
 
 
 def _scatter_points(df, x, y):
-    frame = pd.DataFrame(
-        {"x": pd.to_numeric(df[x], errors="coerce"), "y": pd.to_numeric(df[y], errors="coerce")}
-    ).dropna()
+    frame = pd.DataFrame({"x": pd.to_numeric(df[x], errors="coerce"), "y": pd.to_numeric(df[y], errors="coerce")}).dropna()
     if len(frame) > 500:
         frame = frame.sample(500, random_state=0)
     return [[float(a), float(b)] for a, b in zip(frame["x"], frame["y"])]
 
 
 def _build_chart(df, spec, numeric, cols) -> dict | None:
-    """Validate one (untrusted) chart spec and render it, or None."""
-    ctype, x, title = spec.get("type"), spec.get("x"), spec.get("title") or ""
+    ctype, x = spec.get("type"), spec.get("x")
+    title, desc = spec.get("title") or "", spec.get("description") or ""
     if ctype not in _ALLOWED or x not in cols:
         return None
 
@@ -102,30 +140,30 @@ def _build_chart(df, spec, numeric, cols) -> dict | None:
         if not pts:
             return None
         opt = _base_option()
-        opt["tooltip"] = {"trigger": "item"}
-        opt["legend"] = {"show": False}
-        opt["xAxis"] = {"type": "value", "name": x}
-        opt["yAxis"] = {"type": "value", "name": y}
-        opt["series"] = [{"type": "scatter", "data": pts, "symbolSize": 7}]
-        return {"type": "scatter", "title": title, "option": opt}
-
-    series_specs = [s for s in (spec.get("series") or []) if isinstance(s, dict) and s.get("column") in numeric]
-    if not series_specs:
-        return None
+        opt.update({"tooltip": {"trigger": "item"}, "legend": {"show": False},
+                    "xAxis": {"type": "value", "name": x}, "yAxis": {"type": "value", "name": y},
+                    "series": [{"type": "scatter", "data": pts, "symbolSize": 7}]})
+        return {"type": "scatter", "title": title, "description": desc, "option": opt}
 
     if ctype == "pie":
-        data = _pie_data(df, x, series_specs[0])
+        data = _pie_data(df, x, (spec.get("series") or [{}])[0], numeric)
         if not data:
             return None
         opt = _base_option()
-        opt["tooltip"] = {"trigger": "item", "formatter": "{b}: {c} ({d}%)"}
-        opt["legend"] = {"type": "scroll", "bottom": 0}
-        opt["series"] = [{"type": "pie", "radius": ["35%", "65%"], "data": data}]
-        return {"type": "pie", "title": title, "option": opt}
+        opt.update({"tooltip": {"trigger": "item", "formatter": "{b}: {c} ({d}%)"},
+                    "legend": {"type": "scroll", "bottom": 0},
+                    "series": [{"type": "pie", "radius": ["35%", "65%"], "data": data}]})
+        return {"type": "pie", "title": title, "description": desc, "option": opt}
 
-    cats, series = _categories_and_series(df, x, series_specs, spec.get("x_kind") == "date")
-    if not cats:
+    x_is_date = spec.get("x_kind") == "date"
+    split_by = spec.get("split_by")
+    if split_by and split_by != x and split_by in cols:
+        cats, series = _split_series(df, x, split_by, (spec.get("series") or [{}])[0], x_is_date, numeric)
+    else:
+        cats, series = _categories_and_series(df, x, spec.get("series"), x_is_date, numeric)
+    if not cats or not series:
         return None
+
     opt = _base_option()
     opt["xAxis"] = {"type": "category", "data": cats}
     opt["yAxis"] = {"type": "value"}
@@ -143,28 +181,32 @@ def _build_chart(df, spec, numeric, cols) -> dict | None:
     if len(rendered) <= 1:
         opt["legend"] = {"show": False}
     opt["series"] = rendered
-    return {"type": ctype, "title": title, "option": opt}
+    return {"type": ctype, "title": title, "description": desc, "option": opt}
 
 
 def _default_charts(df, entities, column_info, numeric, cols) -> list[dict]:
-    """Sensible defaults when the AI gives no charts: a trend line + a category bar."""
     charts = []
     measures = numeric_measure_columns(df, entities, column_info)
-    if not measures:
-        return charts
-    m = measures[0]
     date_col = first_role_column(df, entities, "date")
-    if date_col:
-        spec = {"type": "line", "title": f"{m} over time", "x": date_col, "x_kind": "date",
-                "series": [{"column": m, "aggregation": "sum", "label": m}]}
-        c = _build_chart(df, spec, numeric, cols)
-        if c:
-            charts.append(c)
     cat_col = first_role_column(df, entities, "category")
-    if cat_col:
-        spec = {"type": "bar", "title": f"{m} by {cat_col}", "x": cat_col, "x_kind": "category",
-                "series": [{"column": m, "aggregation": default_aggregation(m), "label": m}]}
-        c = _build_chart(df, spec, numeric, cols)
+    if measures:
+        m = measures[0]
+        if date_col:
+            charts_spec = {"type": "line", "title": f"{m} over time", "description": f"How {m} changes over time.",
+                           "x": date_col, "x_kind": "date", "series": [{"column": m, "aggregation": "sum", "label": m}]}
+            c = _build_chart(df, charts_spec, numeric, cols)
+            if c:
+                charts.append(c)
+        if cat_col:
+            charts_spec = {"type": "bar", "title": f"{m} by {cat_col}", "description": f"{m} for each {cat_col}.",
+                           "x": cat_col, "x_kind": "category", "series": [{"column": m, "aggregation": default_aggregation(m), "label": m}]}
+            c = _build_chart(df, charts_spec, numeric, cols)
+            if c:
+                charts.append(c)
+    elif cat_col:  # no measures → count chart
+        charts_spec = {"type": "bar", "title": f"Count by {cat_col}", "description": f"Number of records in each {cat_col}.",
+                       "x": cat_col, "x_kind": "category", "series": [{"kind": "count", "label": "Count"}]}
+        c = _build_chart(df, charts_spec, numeric, cols)
         if c:
             charts.append(c)
     return charts
