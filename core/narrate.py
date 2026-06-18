@@ -17,7 +17,9 @@ from core import llm
 _NARRATE_SCHEMA = {
     "type": "OBJECT",
     "properties": {
-        "summary": {"type": "STRING"},
+        # An array of plain-text paragraphs (renders as clean <p> blocks; avoids
+        # one run-on string with literal markdown / collapsed newlines).
+        "summary": {"type": "ARRAY", "items": {"type": "STRING"}},
         "key_findings": {"type": "ARRAY", "items": {"type": "STRING"}},
         "risks": {"type": "ARRAY", "items": {"type": "STRING"}},
         "recommendations": {"type": "ARRAY", "items": {"type": "STRING"}},
@@ -60,18 +62,14 @@ def _facts(compact: dict) -> list[str]:
             f"from {growth['first_period']['period']} to {growth['last_period']['period']}."
         )
 
-    # One segmentation/Pareto headline (the primary category × measure) — kept
-    # bounded so the facts list doesn't explode.
-    for cat_col, measures_map in compact.get("segments", {}).get("by_category", {}).items():
-        for measure_col, seg in measures_map.items():
-            if seg["breakdown"]:
-                top = seg["breakdown"][0]
-                facts.append(
-                    f"Top {cat_col} by {measure_col}: {top['value']} "
-                    f"({top['share'] * 100:.0f}% of total); "
-                    f"top 3 = {seg['pareto']['top3_share'] * 100:.0f}%."
-                )
-            break
+    # One headline from the first computed table — kept bounded.
+    for t in compact.get("tables", []):
+        if t.get("rows"):
+            cols = ", ".join(c["label"] for c in t.get("columns", []))
+            facts.append(
+                f"Table '{t['title']}' (by {t['dimension']}, columns: {cols}); "
+                f"top row: {t['rows'][0]['dimension']}."
+            )
         break
 
     flagged = compact.get("anomalies", {}).get("flagged", [])
@@ -90,7 +88,7 @@ def _deterministic(compact: dict, facts: list[str], reason: str = "") -> dict:
     if reason:
         print(f"[narrate] Pass 2 fell back to deterministic summary: {reason}", file=sys.stderr)
     return {
-        "summary": " ".join(facts) if facts else "No computable metrics were found.",
+        "summary": [" ".join(facts)] if facts else ["No computable metrics were found."],
         "key_findings": facts,
         "risks": [],
         "recommendations": [],
@@ -107,11 +105,21 @@ def _build_prompt(compact: dict, facts: list[str], goal: str, description: str) 
     if goal:
         context += f"The user's analysis goal: {goal}\n"
     return (
-        "You are writing a short executive report from pre-computed analytics.\n"
-        "Use ONLY the numeric facts listed below — do not invent, recompute, or "
-        "round differently. If you suggest a CAUSE for something, phrase it as a "
-        "possible explanation ('this may indicate...'), never as a fact.\n\n"
+        "You are writing a detailed executive report from pre-computed analytics.\n\n"
         f"{context}\n"
+        "Write:\n"
+        "- summary: an array of **3-4 paragraphs**, each a complete 3-5 sentence "
+        "paragraph of PLAIN TEXT (no markdown, no '*'/'#'/bullet symbols, no "
+        "headings). Paragraph 1 = the headline and overall picture. Paragraph 2 = "
+        "the key comparison/trend explained with the actual numbers. Paragraph 3 = "
+        "notable concentration, outliers, or context. Paragraph 4 (optional) = what "
+        "it implies. Weave the numbers into full sentences — be thorough, not terse.\n"
+        "- key_findings: 5-8 specific, number-backed findings (one sentence each).\n"
+        "- risks: 2-4 concrete risks the data hints at.\n"
+        "- recommendations: 2-4 actionable next steps.\n\n"
+        "RULES: Use ONLY the numeric facts listed below — do not invent, recompute, "
+        "or round differently. If you suggest a CAUSE, phrase it as a possible "
+        "explanation ('this may indicate...'), never as a fact.\n\n"
         f"Numeric facts (the only numbers you may cite):\n- " + "\n- ".join(facts) + "\n\n"
         f"Full computed results: {json.dumps(compact, default=str)}\n"
     )
@@ -130,7 +138,12 @@ def narrate(compact: dict, goal: str = "", description: str = "") -> dict:
     for i, model in enumerate(models):
         try:
             result = llm.generate_json(
-                model=model, prompt=prompt, schema=_NARRATE_SCHEMA, temperature=0.3
+                model=model,
+                prompt=prompt,
+                schema=_NARRATE_SCHEMA,
+                temperature=0.3,
+                max_output_tokens=4096,  # room for a detailed multi-paragraph report
+                thinking_budget=0,       # don't spend the budget on hidden thinking
             )
             if not isinstance(result, dict) or "summary" not in result:
                 last_reason = f"{model}: model returned unexpected shape"

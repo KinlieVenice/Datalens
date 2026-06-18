@@ -6,4 +6,4 @@ results — that invalidates stale cached results instead of silently serving
 inconsistent ones.
 """
 
-PIPELINE_VERSION = "2"
+PIPELINE_VERSION = "5"  # bumped: paragraph-array summaries, thinking off, 4096 tokens

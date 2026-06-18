@@ -6,7 +6,7 @@ const EVENT_TYPES = [
   "kpis",
   "trend",
   "anomalies",
-  "segments",
+  "tables",
   "charts",
   "narrative",
   "done",

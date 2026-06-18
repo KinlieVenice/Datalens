@@ -5,7 +5,7 @@ import "./style.css";
 // Register only the ECharts pieces we use (smaller bundle than the full build).
 import { use } from "echarts/core";
 import { CanvasRenderer } from "echarts/renderers";
-import { LineChart, BarChart } from "echarts/charts";
+import { LineChart, BarChart, PieChart, ScatterChart } from "echarts/charts";
 import {
   GridComponent,
   TooltipComponent,
@@ -18,6 +18,8 @@ use([
   CanvasRenderer,
   LineChart,
   BarChart,
+  PieChart,
+  ScatterChart,
   GridComponent,
   TooltipComponent,
   TitleComponent,

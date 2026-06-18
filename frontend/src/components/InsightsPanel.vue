@@ -1,5 +1,15 @@
 <script setup>
-defineProps({ narrative: Object });
+import { computed } from "vue";
+
+const props = defineProps({ narrative: Object });
+
+// summary is an array of paragraphs (older runs may be a single string).
+const paragraphs = computed(() => {
+  const s = props.narrative.summary;
+  if (Array.isArray(s)) return s.filter((p) => p && p.trim());
+  if (typeof s === "string") return s.split(/\n\n+/).filter((p) => p.trim());
+  return [];
+});
 </script>
 
 <template>
@@ -9,7 +19,7 @@ defineProps({ narrative: Object });
       AI narrative unavailable — showing the computed summary.
       <span v-if="narrative.fallback_reason"> ({{ narrative.fallback_reason }})</span>
     </p>
-    <p class="summary">{{ narrative.summary }}</p>
+    <p v-for="(para, i) in paragraphs" :key="i" class="summary">{{ para }}</p>
 
     <template v-if="narrative.key_findings && narrative.key_findings.length">
       <h3>Key findings</h3>

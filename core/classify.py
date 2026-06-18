@@ -33,28 +33,70 @@ _CLASSIFY_SCHEMA = {
             },
         },
         "recommended_kpis": {"type": "ARRAY", "items": {"type": "STRING"}},
-        # Per measure: the metric that's meaningful for that column.
-        "measure_aggregations": {
+        # The table(s) that best answer the user's goal. The model designs the
+        # STRUCTURE only; Python computes every value. Columns are a fixed safe
+        # vocabulary — measure / difference / ratio / share.
+        "tables": {
             "type": "ARRAY",
             "items": {
                 "type": "OBJECT",
                 "properties": {
-                    "column": {"type": "STRING"},
-                    "aggregation": {"type": "STRING", "enum": ["sum", "average"]},
+                    "title": {"type": "STRING"},
+                    "dimension": {"type": "STRING"},
+                    "columns": {
+                        "type": "ARRAY",
+                        "items": {
+                            "type": "OBJECT",
+                            "properties": {
+                                "kind": {"type": "STRING", "enum": ["measure", "difference", "ratio", "share"]},
+                                "label": {"type": "STRING"},
+                                "column": {"type": "STRING"},
+                                "left_column": {"type": "STRING"},
+                                "right_column": {"type": "STRING"},
+                                "numerator_column": {"type": "STRING"},
+                                "denominator_column": {"type": "STRING"},
+                                "aggregation": {"type": "STRING", "enum": ["sum", "average"]},
+                                "as_percent": {"type": "BOOLEAN"},
+                            },
+                            "required": ["kind", "label"],
+                        },
+                    },
+                    "sort_by_label": {"type": "STRING"},
+                    "top_n": {"type": "INTEGER"},
                 },
-                "required": ["column", "aggregation"],
+                "required": ["title", "dimension", "columns"],
             },
         },
-        # The single breakdown that best answers the user's goal (lead with it).
-        "primary_breakdown": {
-            "type": "OBJECT",
-            "properties": {
-                "dimension": {"type": "STRING"},
-                "measure": {"type": "STRING"},
+        # The chart(s) that best show the data for the goal. Model picks the TYPE;
+        # Python computes + renders. Same safe-spec idea as tables.
+        "charts": {
+            "type": "ARRAY",
+            "items": {
+                "type": "OBJECT",
+                "properties": {
+                    "type": {"type": "STRING", "enum": ["line", "area", "bar", "grouped_bar", "stacked_bar", "pie", "scatter"]},
+                    "title": {"type": "STRING"},
+                    "x": {"type": "STRING"},
+                    "x_kind": {"type": "STRING", "enum": ["date", "category", "numeric"]},
+                    "series": {
+                        "type": "ARRAY",
+                        "items": {
+                            "type": "OBJECT",
+                            "properties": {
+                                "column": {"type": "STRING"},
+                                "aggregation": {"type": "STRING", "enum": ["sum", "average"]},
+                                "label": {"type": "STRING"},
+                            },
+                            "required": ["column"],
+                        },
+                    },
+                    "y": {"type": "STRING"},
+                },
+                "required": ["type", "title", "x", "x_kind"],
             },
         },
     },
-    "required": ["dataset_type", "entities", "recommended_kpis", "measure_aggregations"],
+    "required": ["dataset_type", "entities", "recommended_kpis", "tables", "charts"],
 }
 
 
@@ -70,11 +112,25 @@ def _build_prompt(metadata: dict, goal: str, description: str) -> str:
         "- entities: map columns to roles 'amount' (money/measure), 'date', "
         "'category', 'id'.\n"
         "- recommended_kpis: 3-6 short KPI names.\n"
-        "- measure_aggregations: for EACH measure column, the metric that makes "
-        "sense — 'sum' for additive amounts/quantities, 'average' for rates, "
-        "percentages, prices, ratios, or scores (summing those is meaningless).\n"
-        "- primary_breakdown: the ONE {dimension (a category column), measure} "
-        "pair that best answers the user's goal — this is shown first.\n\n"
+        "- tables: 1-3 tables that best answer the user's goal. Each table has a "
+        "`dimension` (a category column to group by) and `columns`. Column kinds:\n"
+        "    • measure: {column, aggregation} — 'sum' for additive amounts/"
+        "quantities, 'average' for rates/percentages/prices/ratios/scores.\n"
+        "    • difference: {left_column, right_column, aggregation} — agg(left) − "
+        "agg(right).\n"
+        "    • ratio: {numerator_column, denominator_column, aggregation, "
+        "as_percent} — agg(num) / agg(den).\n"
+        "    • share: {column} — each group's % of the column total.\n"
+        "  To COMPARE two measures, put them as columns in ONE table grouped by "
+        "the relevant dimension and add a `difference` and/or `ratio` column — do "
+        "NOT make a separate table per measure. Give each column a clear `label`. "
+        "Set `sort_by_label` to the most important column.\n"
+        "- charts: 1-4 charts that best SHOW the data for the goal. Pick the TYPE: "
+        "`line`/`area` for a measure over a date column (x_kind 'date'); `bar` for "
+        "one measure by category; `grouped_bar`/`stacked_bar` to COMPARE measures "
+        "by category (x_kind 'category', multiple `series`); `pie` for one "
+        "measure's composition by category; `scatter` for two numeric columns "
+        "(x_kind 'numeric', set `x` and `y`). `series` columns must be numeric.\n\n"
         "RULES:\n"
         "- Respect the inferred types. A column inferred as 'id' is an identifier/"
         "code (e.g. customer_code) — role 'id', NEVER 'amount'. A 'date' column is "

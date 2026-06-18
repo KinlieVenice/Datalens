@@ -11,7 +11,7 @@ just hands it the file bytes and gets back a plain dict.
 from __future__ import annotations
 
 from core import cache, classify, generic, limits, narrate
-from core.engines import anomaly, chart, kpi, segment, trend
+from core.engines import anomaly, chart, kpi, tables, trend
 from core.metadata import extract_metadata, load_dataframe
 from core.normalize import normalize
 from core.validate import check_header, has_numeric, validate_structure
@@ -39,20 +39,13 @@ def _compute(df, column_info, goal: str, description: str) -> tuple[dict, dict]:
     classification = validate_entities(classification, df, column_info)
     entities = classification["entities"]
 
-    # Metric per measure (sum/average) + the goal-relevant breakdown to lead with.
-    aggregations = {
-        m["column"]: m["aggregation"]
-        for m in classification.get("measure_aggregations", [])
-        if isinstance(m, dict) and m.get("column") and m.get("aggregation")
-    }
-    primary = classification.get("primary_breakdown")
-
     results = {
         "kpis": kpi.run_kpi(df, entities, column_info),
         "trend": trend.run_trend(df, entities, column_info),
         "anomalies": anomaly.run_anomaly(df, entities, column_info),
-        "segments": segment.run_segment(df, entities, column_info, aggregations, primary),
-        "charts": chart.run_chart(df, entities, column_info)["charts"],
+        # AI-designed composite tables (validated); Python computes every value.
+        "tables": tables.run_tables(df, classification.get("tables"), column_info, entities)["tables"],
+        "charts": chart.run_chart(df, entities, column_info, classification.get("charts"))["charts"],
         "classification_source": source,
     }
     return classification, results
@@ -100,7 +93,7 @@ def run(file_bytes: bytes, goal: str = "", description: str = "", publish=None) 
     emit("kpis", results["kpis"])
     emit("trend", results["trend"])
     emit("anomalies", results["anomalies"])
-    emit("segments", results["segments"])
+    emit("tables", results["tables"])
     emit("charts", results["charts"])
 
     # 3. Narrative tier (cached on compute hash + goal + description) — the slow part.
@@ -109,7 +102,7 @@ def run(file_bytes: bytes, goal: str = "", description: str = "", publish=None) 
         "kpis": results["kpis"],
         "trend": results["trend"],
         "anomalies": results["anomalies"],
-        "segments": results["segments"],
+        "tables": results["tables"],
     }
     narrative_hash = cache.narrative_key(compute_hash, goal, description)
     narrative = cache.get_narrative(narrative_hash)
@@ -134,7 +127,7 @@ def run(file_bytes: bytes, goal: str = "", description: str = "", publish=None) 
         "kpis": results["kpis"],
         "trend": results["trend"],
         "anomalies": results["anomalies"],
-        "segments": results["segments"],
+        "tables": results["tables"],
         "charts": results["charts"],
         "narrative": narrative,
         "cache": {"compute_hit": compute_cached, "narrative_hit": narrative_cached},

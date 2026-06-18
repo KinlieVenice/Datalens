@@ -4,7 +4,7 @@ import { analyzeStream } from "./api";
 import UploadForm from "./components/UploadForm.vue";
 import KpiCards from "./components/KpiCards.vue";
 import ChartsPanel from "./components/ChartsPanel.vue";
-import SegmentsPanel from "./components/SegmentsPanel.vue";
+import TablesPanel from "./components/TablesPanel.vue";
 import InsightsPanel from "./components/InsightsPanel.vue";
 
 const loading = ref(false);
@@ -21,7 +21,7 @@ function run({ file, description, goal }) {
     kpis: null,
     trend: null,
     charts: [],
-    segments: null,
+    tables: [],
     narrative: null,
     cache: null,
   };
@@ -34,7 +34,7 @@ function run({ file, description, goal }) {
       else if (type === "kpis") r.kpis = data;
       else if (type === "trend") r.trend = data;
       else if (type === "anomalies") r.anomalies = data;
-      else if (type === "segments") r.segments = data;
+      else if (type === "tables") r.tables = data;
       else if (type === "charts") r.charts = data;
       else if (type === "narrative") r.narrative = data;
       else if (type === "done") {
@@ -82,7 +82,7 @@ function run({ file, description, goal }) {
 
       <KpiCards v-if="report.kpis" :kpis="report.kpis" :trend="report.trend" />
       <ChartsPanel :charts="report.charts" />
-      <SegmentsPanel :segments="report.segments" />
+      <TablesPanel :tables="report.tables" />
 
       <InsightsPanel v-if="report.narrative" :narrative="report.narrative" />
       <p v-else-if="loading" class="pending">Generating the written summary…</p>

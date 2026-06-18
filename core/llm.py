@@ -78,21 +78,38 @@ def pass2_fallback_model() -> str:
     return os.environ.get("GEMINI_MODEL_PASS2_FALLBACK", "gemini-3.1-flash-lite")
 
 
-def generate_json(*, model: str, prompt: str, schema: dict, temperature: float = 0.0) -> dict:
+def generate_json(
+    *,
+    model: str,
+    prompt: str,
+    schema: dict,
+    temperature: float = 0.0,
+    max_output_tokens: int | None = None,
+    thinking_budget: int | None = None,
+) -> dict:
     """Send `prompt` to the LLM and return parsed JSON matching `schema`.
 
     Uses Gemini's structured-output mode (response_mime_type + response_schema)
     so the result is guaranteed-valid JSON we can parse without prompt-and-pray.
     `schema` is a Gemini schema dict (uppercase types: OBJECT/ARRAY/STRING...).
+    `max_output_tokens` raises the output ceiling for longer prose (Pass 2).
+    `thinking_budget=0` disables the model's internal thinking, so the whole
+    output budget goes to the visible response (matters for long Pass 2 prose,
+    since 2.5-flash spends output tokens thinking by default).
     """
     client = _get_client()
+    config_kwargs = {
+        "response_mime_type": "application/json",
+        "response_schema": schema,
+        "temperature": temperature,
+    }
+    if max_output_tokens is not None:
+        config_kwargs["max_output_tokens"] = max_output_tokens
+    if thinking_budget is not None:
+        config_kwargs["thinking_config"] = types.ThinkingConfig(thinking_budget=thinking_budget)
     response = client.models.generate_content(
         model=model,
         contents=prompt,
-        config=types.GenerateContentConfig(
-            response_mime_type="application/json",
-            response_schema=schema,
-            temperature=temperature,
-        ),
+        config=types.GenerateContentConfig(**config_kwargs),
     )
     return json.loads(response.text)
