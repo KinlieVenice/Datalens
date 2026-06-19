@@ -19,7 +19,8 @@ from core.engines._util import (
     numeric_measure_columns,
 )
 
-_PALETTE = ["#2456c7", "#26a69a", "#ef6c00", "#7e57c2", "#c0392b", "#00897b", "#fbc02d", "#5c6bc0"]
+# Teal-led to match the frontend "analyst console" theme (accent #0d9488).
+_PALETTE = ["#0d9488", "#0f172a", "#f59e0b", "#7c3aed", "#dc2626", "#0891b2", "#65a30d", "#475569"]
 _TOP_N = 12
 _MAX_SPLIT = 8
 _MAX_CHARTS = 5
@@ -32,13 +33,54 @@ def _norm_agg(value) -> str:
     return value if value in ("sum", "average") else "sum"
 
 
+_FONT = "IBM Plex Sans, system-ui, sans-serif"
+_AXIS_INK = "#8a96a5"
+_GRID_LINE = "#eef1f4"
+
+
 def _base_option() -> dict:
+    """Shared ECharts styling — matches the frontend "analyst console" theme."""
     return {
         "color": _PALETTE,
-        "tooltip": {"trigger": "axis"},
-        "legend": {"top": 0},
-        "grid": {"left": 48, "right": 24, "top": 36, "bottom": 36, "containLabel": True},
+        "textStyle": {"fontFamily": _FONT, "color": "#5a6675"},
+        "tooltip": {
+            "trigger": "axis",
+            "backgroundColor": "#0b1220",
+            "borderWidth": 0,
+            "textStyle": {"color": "#e6ebf2", "fontFamily": _FONT, "fontSize": 12},
+            "padding": [8, 12],
+        },
+        "legend": {"top": 0, "icon": "roundRect", "itemWidth": 10, "itemHeight": 10,
+                   "textStyle": {"color": "#5a6675"}},
+        "grid": {"left": 48, "right": 24, "top": 40, "bottom": 36, "containLabel": True},
     }
+
+
+def _cat_axis(extra: dict | None = None) -> dict:
+    """A category axis with subtle ink + no gridlines (matches the theme)."""
+    ax = {
+        "type": "category",
+        "axisLine": {"lineStyle": {"color": "#d4dae1"}},
+        "axisTick": {"show": False},
+        "axisLabel": {"color": _AXIS_INK},
+    }
+    if extra:
+        ax.update(extra)
+    return ax
+
+
+def _val_axis(extra: dict | None = None) -> dict:
+    """A value axis with faint horizontal gridlines and no axis line."""
+    ax = {
+        "type": "value",
+        "axisLine": {"show": False},
+        "axisTick": {"show": False},
+        "axisLabel": {"color": _AXIS_INK},
+        "splitLine": {"lineStyle": {"color": _GRID_LINE}},
+    }
+    if extra:
+        ax.update(extra)
+    return ax
 
 
 def _series_value(df, keys, spec, numeric):
@@ -141,8 +183,9 @@ def _build_chart(df, spec, numeric, cols) -> dict | None:
             return None
         opt = _base_option()
         opt.update({"tooltip": {"trigger": "item"}, "legend": {"show": False},
-                    "xAxis": {"type": "value", "name": x}, "yAxis": {"type": "value", "name": y},
-                    "series": [{"type": "scatter", "data": pts, "symbolSize": 7}]})
+                    "xAxis": _val_axis({"name": x}), "yAxis": _val_axis({"name": y}),
+                    "series": [{"type": "scatter", "data": pts, "symbolSize": 8,
+                                "itemStyle": {"opacity": 0.7}}]})
         return {"type": "scatter", "title": title, "description": desc, "option": opt}
 
     if ctype == "pie":
@@ -165,18 +208,22 @@ def _build_chart(df, spec, numeric, cols) -> dict | None:
         return None
 
     opt = _base_option()
-    opt["xAxis"] = {"type": "category", "data": cats}
-    opt["yAxis"] = {"type": "value"}
+    opt["xAxis"] = _cat_axis({"data": cats})
+    opt["yAxis"] = _val_axis()
     rendered = []
     for s in series:
         if ctype in _LINE_TYPES:
-            d = {"name": s["label"], "type": "line", "smooth": True, "data": s["data"]}
+            d = {"name": s["label"], "type": "line", "smooth": True,
+                 "symbol": "circle", "symbolSize": 6, "lineStyle": {"width": 2.5},
+                 "data": s["data"]}
             if ctype == "area":
-                d["areaStyle"] = {}
+                d["areaStyle"] = {"opacity": 0.12}
         else:
-            d = {"name": s["label"], "type": "bar", "data": s["data"]}
+            d = {"name": s["label"], "type": "bar", "data": s["data"],
+                 "barMaxWidth": 46, "itemStyle": {"borderRadius": [4, 4, 0, 0]}}
             if ctype == "stacked_bar":
                 d["stack"] = "total"
+                d["itemStyle"] = {}
         rendered.append(d)
     if len(rendered) <= 1:
         opt["legend"] = {"show": False}

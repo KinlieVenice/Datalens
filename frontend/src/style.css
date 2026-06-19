@@ -1,9 +1,115 @@
+:root {
+  /* Surfaces */
+  --bg: #f6f7f9;
+  --panel: #ffffff;
+  --panel-2: #fbfcfd;
+  --sidebar: #0b1220;
+  --sidebar-2: #131c2e;
+  --sidebar-line: #25324a;
+
+  /* Lines & ink */
+  --border: #e7eaee;
+  --border-strong: #d4dae1;
+  --text: #0f1825;
+  --muted: #5a6675;
+  --faint: #8a96a5;
+
+  /* Accent (teal) */
+  --accent: #0d9488;
+  --accent-ink: #0c7268;
+  --accent-weak: #effcf9;
+  --accent-line: #b9ece5;
+
+  /* Status */
+  --danger: #b42318;
+  --danger-bg: #fef3f2;
+  --danger-line: #fecdc9;
+  --warn-bg: #fffaeb;
+  --warn-border: #fde9b5;
+  --warn-text: #93620e;
+
+  /* Spacing scale (4px base) */
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 24px;
+  --s6: 32px;
+  --s7: 48px;
+
+  --radius: 10px;
+  --radius-sm: 7px;
+  --shadow: 0 1px 2px rgba(15, 24, 37, 0.04), 0 4px 16px rgba(15, 24, 37, 0.04);
+  --shadow-hover: 0 2px 4px rgba(15, 24, 37, 0.06), 0 10px 28px rgba(15, 24, 37, 0.08);
+
+  --font-sans: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", monospace;
+
+  --content-max: 1180px;
+}
+
 * {
   box-sizing: border-box;
 }
+html,
 body {
   margin: 0;
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  color: #1a1a1a;
-  background: #f7f7f8;
+}
+body {
+  font-family: var(--font-sans);
+  color: var(--text);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* Numeric figures: monospaced + tabular so columns align and digits don't jitter. */
+.num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+h1,
+h2,
+h3 {
+  font-weight: 600;
+  letter-spacing: -0.012em;
+  margin: 0;
+}
+
+/* Section eyebrow — small uppercase mono label used above every dashboard block. */
+.eyebrow {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  color: var(--faint);
+  margin: 0 0 var(--s3);
+}
+
+/* Long, untrusted text (category names, descriptions) must never blow out a box. */
+.wrap-anywhere {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+::selection {
+  background: var(--accent-line);
+}
+
+@media print {
+  body {
+    background: #fff;
+  }
+  .skel {
+    display: none !important;
+  }
+  /* Keep individual cards/tables from splitting across printed pages. */
+  .kpi,
+  .chart-card,
+  .table-block {
+    break-inside: avoid;
+  }
 }
