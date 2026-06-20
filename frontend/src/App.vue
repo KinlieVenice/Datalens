@@ -219,8 +219,10 @@ const generatedAt = computed(() =>
   <div v-else class="report">
     <header class="topbar">
       <div class="tb-left">
-        <span class="dot small" aria-hidden="true" />
-        <span class="tb-mark">DATALENS</span>
+        <button class="tb-brand" @click="reset" title="Back to start">
+          <span class="dot small" aria-hidden="true" />
+          <span class="tb-mark">DATALENS</span>
+        </button>
         <span class="tb-sep">/</span>
         <span class="tb-file wrap-anywhere">{{ context.filename }}</span>
       </div>
@@ -319,7 +321,7 @@ const generatedAt = computed(() =>
       </div>
       <div v-else-if="loading" class="block">
         <p class="eyebrow">Charts</p>
-        <div class="skel-grid two">
+        <div class="skel-stack">
           <div class="skel skel-chart" />
           <div class="skel skel-chart" />
         </div>
@@ -537,6 +539,21 @@ const generatedAt = computed(() =>
   gap: var(--s2);
   min-width: 0;
   flex: 1;
+}
+.tb-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  border: 0;
+  background: transparent;
+  padding: 4px 6px;
+  margin: -4px -2px;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: background 0.12s;
+}
+.tb-brand:hover {
+  background: var(--accent-weak);
 }
 .tb-mark {
   font-family: var(--font-mono);
@@ -787,8 +804,10 @@ const generatedAt = computed(() =>
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
   gap: var(--s3);
 }
-.skel-grid.two {
-  grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+.skel-stack {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--s4);
 }
 .skel-card {
   height: 116px;

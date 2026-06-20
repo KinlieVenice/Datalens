@@ -15,19 +15,20 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from core.engines._util import first_role_column, numeric_measure_columns
+from core.engines._util import apply_agg, first_role_column, measure_aggregation, numeric_measure_columns
 
 _MIN_POINTS = 6
 _T_CRITICAL = 2.0
 
 
-def _growth(frame: pd.DataFrame) -> dict:
+def _growth(frame: pd.DataFrame, agg: str = "sum") -> dict:
     """Period-over-period growth on a monthly resample (actionable, not just a direction).
 
     Returns first/last period, the first→last growth rate (divide-by-zero
     guarded), and a month-over-month percent-change list. Needs ≥ 2 months.
+    `agg` aggregates within each month (sum for additive, mean/median otherwise).
     """
-    monthly = frame.set_index("date").resample("MS")["value"].sum().dropna()
+    monthly = apply_agg(frame.set_index("date").resample("MS")["value"], agg).dropna()
     if len(monthly) < 2:
         return {"available": False, "reason": "need >= 2 months"}
 
@@ -65,9 +66,10 @@ def run_trend(df: pd.DataFrame, entities: list[dict], column_info: dict) -> dict
     if frame.empty:
         return {"available": False, "reason": "date/measure could not be parsed"}
 
-    series = frame.groupby("date")["value"].sum().sort_index()
+    agg = measure_aggregation(measure_col, entities, column_info)
+    series = apply_agg(frame.groupby("date")["value"], agg).sort_index()
     points = [{"period": str(idx.date()), "value": float(v)} for idx, v in series.items()]
-    growth = _growth(frame)
+    growth = _growth(frame, agg)
 
     n = len(series)
     if n < _MIN_POINTS:

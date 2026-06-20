@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import pandas as pd
 
-from core.engines._util import first_role_column, numeric_measure_columns
+from core.engines._util import first_role_column, measure_aggregation, numeric_measure_columns
 from core.validate_entities import columns_for_role
 
 
@@ -24,6 +24,10 @@ def run_kpi(df: pd.DataFrame, entities: list[dict], column_info: dict) -> dict:
         q = series.quantile([0.25, 0.5, 0.75, 0.90])
         result["measures"][col] = {
             "count": int(series.count()),
+            # The meaningful headline stat for this measure (sum for additive
+            # amounts, average/median for rates/ages/etc.) — so the UI/narrative
+            # don't lead with a meaningless total.
+            "preferred": measure_aggregation(col, entities, column_info),
             "sum": float(series.sum()),
             "mean": float(series.mean()),
             # Distribution / spread — median + percentiles tell the real story on

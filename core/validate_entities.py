@@ -16,6 +16,9 @@ import pandas as pd
 # Roles that must map to a numeric column. (Kept in sync with engines._util.)
 _MEASURE_ROLES = {"amount", "measure", "value", "revenue", "sales", "price", "total", "cost"}
 
+# Aggregation verbs the engines understand. (Kept in sync with engines._util.)
+_AGGREGATIONS = {"sum", "average", "median"}
+
 
 def validate_entities(classification: dict, df: pd.DataFrame, column_info: dict) -> dict:
     """Drop entities whose column doesn't exist or whose type doesn't fit the role."""
@@ -33,6 +36,11 @@ def validate_entities(classification: dict, df: pd.DataFrame, column_info: dict)
             continue  # a measure must be numeric (and never an id)
         if role == "date" and kind != "date":
             continue  # a date role must be a real date column
+        # Sanitize the untrusted aggregation hint: keep it only on a measure role
+        # and only if it's a verb the engines know; otherwise strip it so the
+        # resolver falls back to the column-name heuristic.
+        if "aggregation" in e and (role not in _MEASURE_ROLES or e.get("aggregation") not in _AGGREGATIONS):
+            e = {k: v for k, v in e.items() if k != "aggregation"}
         kept.append(e)
     cleaned["entities"] = kept
     return cleaned

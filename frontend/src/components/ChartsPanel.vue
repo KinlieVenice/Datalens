@@ -20,7 +20,7 @@ defineProps({ charts: Array });
 <style scoped>
 .charts {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+  grid-template-columns: 1fr; /* one chart per row — never cramped */
   gap: var(--s4);
 }
 .chart-card {
@@ -49,6 +49,6 @@ defineProps({ charts: Array });
   line-height: 1.5;
 }
 .chart {
-  height: 290px;
+  height: 380px;
 }
 </style>

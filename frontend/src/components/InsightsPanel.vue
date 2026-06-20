@@ -17,55 +17,50 @@ const recommendations = computed(() => props.narrative.recommendations || []);
 </script>
 
 <template>
-  <section>
-    <p class="eyebrow">Summary</p>
+  <section class="insights">
     <p v-if="narrative.fallback" class="notice">
       AI narrative unavailable — showing the computed summary.
       <span v-if="narrative.fallback_reason"> ({{ narrative.fallback_reason }})</span>
     </p>
 
-    <!-- Lead prose — first paragraph carries the headline read. -->
-    <div class="prose">
+    <!-- Lede — a clean, full-width single column. -->
+    <div v-if="paragraphs.length" class="lede">
+      <p class="section-label">Summary</p>
       <p
         v-for="(para, i) in paragraphs"
         :key="i"
-        class="summary wrap-anywhere"
-        :class="{ lead: i === 0 }"
+        class="para wrap-anywhere"
       >
         {{ para }}
       </p>
     </div>
 
-    <!-- Key findings — numbered, the evidence the rest leans on. -->
+    <!-- Key findings — enumerated, hairline-ruled, like a report's findings. -->
     <div v-if="findings.length" class="findings">
-      <h3 class="grp-title">Key findings</h3>
+      <p class="section-label">Key findings</p>
       <ol class="find-list">
-        <li v-for="(f, i) in findings" :key="i" class="wrap-anywhere">
-          <span class="find-n num">{{ String(i + 1).padStart(2, "0") }}</span>
-          <span class="find-txt">{{ f }}</span>
+        <li v-for="(f, i) in findings" :key="i">
+          <span class="find-n">{{ String(i + 1).padStart(2, "0") }}</span>
+          <span class="find-txt wrap-anywhere">{{ f }}</span>
         </li>
       </ol>
     </div>
 
-    <!-- Risks vs. recommendations — distinct meanings, distinct treatments. -->
+    <!-- Risks vs. recommendations — two columns, a hairline between, dot markers. -->
     <div
       v-if="risks.length || recommendations.length"
-      class="split"
+      class="columns"
       :class="{ single: !risks.length || !recommendations.length }"
     >
-      <div v-if="risks.length" class="ins-card risk">
-        <h3 class="grp-title">
-          <span class="grp-ico" aria-hidden="true">!</span>Risks
-        </h3>
-        <ul class="ins-list">
+      <div v-if="risks.length" class="col">
+        <p class="section-label"><span class="tick risk" aria-hidden="true" />What to watch</p>
+        <ul class="point-list">
           <li v-for="(r, i) in risks" :key="i" class="wrap-anywhere">{{ r }}</li>
         </ul>
       </div>
-      <div v-if="recommendations.length" class="ins-card rec">
-        <h3 class="grp-title">
-          <span class="grp-ico" aria-hidden="true">→</span>Recommendations
-        </h3>
-        <ul class="ins-list">
+      <div v-if="recommendations.length" class="col">
+        <p class="section-label"><span class="tick rec" aria-hidden="true" />What to do next</p>
+        <ul class="point-list rec-list">
           <li v-for="(r, i) in recommendations" :key="i" class="wrap-anywhere">{{ r }}</li>
         </ul>
       </div>
@@ -74,12 +69,12 @@ const recommendations = computed(() => props.narrative.recommendations || []);
 </template>
 
 <style scoped>
-section {
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
+.insights {
   background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 16px;
   box-shadow: var(--shadow);
-  padding: var(--s5) var(--s6);
+  padding: clamp(var(--s5), 4vw, 56px);
 }
 
 .notice {
@@ -89,133 +84,145 @@ section {
   border: 1px solid var(--warn-border);
   padding: var(--s2) var(--s3);
   border-radius: var(--radius-sm);
-  margin-bottom: var(--s4);
+  margin-bottom: var(--s5);
 }
 
-/* ── Lead prose ── */
-.summary {
-  line-height: 1.7;
-  color: #2b3645;
-  font-size: 0.95rem;
+/* ── Small tracked label used for each block ── */
+.section-label {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: var(--faint);
   margin: 0 0 var(--s4);
 }
-.summary:last-child {
-  margin-bottom: 0;
+
+/* ── Lede / article — full width, single column ── */
+.para {
+  margin: 0 0 var(--s4);
+  color: #3a4757;
+  font-size: 1rem;
+  line-height: 1.75;
+  text-wrap: pretty;
 }
-.summary.lead {
-  font-size: 1.08rem;
-  line-height: 1.6;
-  color: var(--text);
+.para:last-child {
+  margin-bottom: 0;
 }
 
 /* ── Key findings ── */
 .findings {
-  margin-top: var(--s6);
-  padding-top: var(--s5);
+  margin-top: var(--s7);
+  padding-top: var(--s6);
   border-top: 1px solid var(--border);
 }
-.grp-title {
-  font-size: 0.74rem;
-  text-transform: uppercase;
-  letter-spacing: 0.07em;
-  font-weight: 600;
-  color: var(--muted);
-  margin: 0 0 var(--s4);
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-}
 .find-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.find-list li {
+  display: grid;
+  grid-template-columns: 2.4rem 1fr;
+  gap: var(--s3);
+  align-items: baseline;
+  padding: var(--s4) 0;
+  border-top: 1px solid var(--border);
+}
+.find-list li:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+.find-n {
+  font-family: var(--font-mono);
+  font-size: 0.92rem;
+  font-weight: 500;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+.find-txt {
+  font-size: 1rem;
+  line-height: 1.6;
+  color: var(--text);
+}
+
+/* ── Risks / recommendations ── */
+.columns {
+  margin-top: var(--s7);
+  padding-top: var(--s6);
+  border-top: 1px solid var(--border);
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: clamp(var(--s5), 5vw, 56px);
+  position: relative;
+}
+.columns:not(.single)::before {
+  content: "";
+  position: absolute;
+  top: var(--s6);
+  bottom: 0;
+  left: 50%;
+  width: 1px;
+  background: var(--border);
+}
+.columns.single {
+  grid-template-columns: 1fr;
+}
+.tick {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.tick.risk {
+  background: var(--warn-text);
+}
+.tick.rec {
+  background: var(--accent);
+}
+.point-list {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
   gap: var(--s3);
 }
-.find-list li {
-  display: flex;
-  gap: var(--s3);
-  align-items: baseline;
-  font-size: 0.95rem;
-  line-height: 1.55;
-  color: #2b3645;
-}
-.find-n {
-  flex-shrink: 0;
-  font-size: 0.78rem;
-  font-weight: 600;
-  color: var(--accent-ink);
-}
-.find-txt {
-  min-width: 0;
-}
-
-/* ── Risks / recommendations split ── */
-.split {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--s4);
-  margin-top: var(--s5);
-}
-.split.single {
-  grid-template-columns: 1fr;
-}
-.ins-card {
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: var(--s4) var(--s5);
-}
-.ins-card.risk {
-  background: var(--warn-bg);
-  border-color: var(--warn-border);
-}
-.ins-card.risk .grp-title {
-  color: var(--warn-text);
-}
-.ins-card.rec {
-  background: var(--accent-weak);
-  border-color: var(--accent-line);
-}
-.ins-card.rec .grp-title {
-  color: var(--accent-ink);
-}
-.grp-ico {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  font-size: 0.72rem;
-  font-weight: 700;
-  line-height: 1;
-}
-.ins-card.risk .grp-ico {
-  background: var(--warn-border);
-  color: var(--warn-text);
-}
-.ins-card.rec .grp-ico {
-  background: var(--accent-line);
-  color: var(--accent-ink);
-}
-.ins-list {
-  margin: 0;
+.point-list li {
+  position: relative;
   padding-left: var(--s4);
-  display: grid;
-  gap: var(--s2);
-}
-.ins-list li {
-  line-height: 1.55;
-  font-size: 0.9rem;
+  font-size: 0.95rem;
+  line-height: 1.6;
   color: #3a4757;
+}
+.point-list li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0.62em;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--warn-text);
+  opacity: 0.55;
+}
+.rec-list li::before {
+  background: var(--accent);
+  opacity: 0.65;
 }
 
 @media (max-width: 720px) {
-  section {
-    padding: var(--s5) var(--s4);
-  }
-  .split {
+  .columns {
     grid-template-columns: 1fr;
+    gap: var(--s6);
+  }
+  .columns:not(.single)::before {
+    display: none;
+  }
+  .para.lead {
+    font-size: 1.18rem;
   }
 }
 </style>

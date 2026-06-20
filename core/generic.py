@@ -9,6 +9,8 @@ category.
 
 from __future__ import annotations
 
+from core.engines._util import default_aggregation
+
 
 def build_generic_classification(column_info: dict) -> dict:
     """Build a classification dict from column types (the AI-free fallback).
@@ -21,7 +23,9 @@ def build_generic_classification(column_info: dict) -> dict:
     for col, info in column_info.items():
         kind = info.get("inferred_type")
         if kind == "numeric":
-            entities.append({"role": "amount", "column": col})
+            # Self-describing aggregation so the no-LLM path also avoids bad sums
+            # (e.g. averaging an "age"/"rate" column instead of summing it).
+            entities.append({"role": "amount", "column": col, "aggregation": default_aggregation(col)})
         elif kind == "date":
             entities.append({"role": "date", "column": col})
         elif kind == "id":

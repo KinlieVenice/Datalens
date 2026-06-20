@@ -14,5 +14,5 @@ venv/
 .vscode/
 
 md-files/
-sample-data/
+sample_data/
 CLAUDE.md

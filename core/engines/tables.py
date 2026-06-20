@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import pandas as pd
 
-from core.engines._util import default_aggregation, numeric_columns
+from core.engines._util import AGGREGATIONS, apply_agg, measure_aggregation, numeric_columns
 from core.validate_entities import columns_for_role
 
 _DEFAULT_TOP_N = 10
@@ -24,7 +24,7 @@ _MAX_SPLIT_COLS = 8
 
 
 def _norm_agg(value) -> str:
-    return value if value in ("sum", "average") else "sum"
+    return value if value in AGGREGATIONS else "sum"
 
 
 def _usable_dimension(df: pd.DataFrame, col: str) -> bool:
@@ -46,7 +46,7 @@ def _as_percent(kind: str, raw: dict) -> bool:
     return False
 
 
-def _validate_columns(raw_columns, numeric: set) -> list[dict]:
+def _validate_columns(raw_columns, numeric: set, entities, column_info, notes) -> list[dict]:
     valid = []
     for c in (raw_columns or [])[:_MAX_COLUMNS]:
         if not isinstance(c, dict):
@@ -61,7 +61,12 @@ def _validate_columns(raw_columns, numeric: set) -> list[dict]:
         elif kind == "ratio" and c.get("numerator_column") in numeric and c.get("denominator_column") in numeric:
             valid.append({"kind": "ratio", "label": label, "num": c["numerator_column"], "den": c["denominator_column"], "agg": agg, "raw": c})
         elif kind == "share" and c.get("column") in numeric:
-            valid.append({"kind": "share", "label": label, "col": c["column"]})
+            # "% of total" is only meaningful for an ADDITIVE measure. For an
+            # averaged/median measure, a share of the total is misleading — drop it.
+            if measure_aggregation(c["column"], entities, column_info) == "sum":
+                valid.append({"kind": "share", "label": label, "col": c["column"]})
+            else:
+                notes.append(f"Skipped a “% of total” column for {c['column']} — it isn't an additive measure, so a share of the total isn't meaningful.")
     return valid
 
 
@@ -88,7 +93,7 @@ def _cross_tab(df, dim, split_by, cross_value, numeric, title, desc) -> dict | N
     return {"title": title, "description": desc, "dimension": dim, "columns": columns_out, "rows": rows}
 
 
-def _build_table(df, spec, numeric, category_cols) -> dict | None:
+def _build_table(df, spec, numeric, category_cols, entities, column_info, notes) -> dict | None:
     dim = spec.get("dimension")
     if dim not in category_cols or not _usable_dimension(df, dim):
         return None
@@ -98,7 +103,7 @@ def _build_table(df, spec, numeric, category_cols) -> dict | None:
     if split_by and split_by != dim and split_by in category_cols and _usable_dimension(df, split_by):
         return _cross_tab(df, dim, split_by, spec.get("cross_value"), numeric, title, desc)
 
-    cols = _validate_columns(spec.get("columns"), numeric)
+    cols = _validate_columns(spec.get("columns"), numeric, entities, column_info, notes)
     if not cols:
         return None
 
@@ -106,7 +111,7 @@ def _build_table(df, spec, numeric, category_cols) -> dict | None:
 
     def grouped(col, agg):
         s = pd.to_numeric(df[col], errors="coerce").groupby(keys)
-        return s.sum() if agg == "sum" else s.mean()
+        return apply_agg(s, agg)
 
     series = []
     for c in cols:
@@ -149,18 +154,21 @@ def _build_table(df, spec, numeric, category_cols) -> dict | None:
     return {"title": title, "description": desc, "dimension": dim, "columns": columns_out, "rows": rows}
 
 
-def _default_tables(df, numeric, category_cols) -> list[dict]:
+def _default_tables(df, numeric, category_cols, entities, column_info, notes) -> list[dict]:
     """When the AI gives none: a count (or measure) table per usable category."""
     measures = [c for c in df.columns if c in numeric]
     cats = [c for c in df.columns if c in category_cols and _usable_dimension(df, c)][:2]
     tables = []
     for cat in cats:
         if measures:
-            columns = [{"kind": "measure", "column": m, "aggregation": default_aggregation(m), "label": m} for m in measures]
+            columns = [
+                {"kind": "measure", "column": m, "aggregation": measure_aggregation(m, entities, column_info), "label": m}
+                for m in measures
+            ]
         else:
             columns = [{"kind": "count", "label": "Count"}]
         spec = {"title": f"By {cat}", "description": f"Records grouped by {cat}.", "dimension": cat, "columns": columns}
-        built = _build_table(df, spec, numeric, category_cols)
+        built = _build_table(df, spec, numeric, category_cols, entities, column_info, notes)
         if built:
             tables.append(built)
     return tables
@@ -170,14 +178,16 @@ def run_tables(df: pd.DataFrame, table_specs, column_info: dict, entities: list[
     """Build the AI-designed tables (validated), falling back to defaults if none."""
     numeric = set(numeric_columns(column_info))
     category_cols = {c for c in columns_for_role(entities, "category") if c in df.columns}
+    notes: list[str] = []
 
     tables = []
     for spec in (table_specs or [])[:_MAX_TABLES]:
         if isinstance(spec, dict):
-            built = _build_table(df, spec, numeric, category_cols)
+            built = _build_table(df, spec, numeric, category_cols, entities, column_info, notes)
             if built:
                 tables.append(built)
 
     if not tables:
-        tables = _default_tables(df, numeric, category_cols)
-    return {"tables": tables}
+        tables = _default_tables(df, numeric, category_cols, entities, column_info, notes)
+    # De-dupe notes (the same share column can be skipped in several tables).
+    return {"tables": tables, "notes": list(dict.fromkeys(notes))}

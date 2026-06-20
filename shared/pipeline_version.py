@@ -6,4 +6,4 @@ results — that invalidates stale cached results instead of silently serving
 inconsistent ones.
 """
 
-PIPELINE_VERSION = "6"  # bumped: count-based tables/charts, cross-tabs, descriptions, notes
+PIPELINE_VERSION = "7"  # bumped: domain-aware per-measure aggregation (sum/average/median)

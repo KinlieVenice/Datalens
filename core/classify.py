@@ -28,6 +28,9 @@ _CLASSIFY_SCHEMA = {
                 "properties": {
                     "role": {"type": "STRING"},
                     "column": {"type": "STRING"},
+                    # For measure columns: how the value aggregates across rows.
+                    # The single source of truth that drives every engine default.
+                    "aggregation": {"type": "STRING", "enum": ["sum", "average", "median"]},
                 },
                 "required": ["role", "column"],
             },
@@ -52,7 +55,7 @@ _CLASSIFY_SCHEMA = {
                         "properties": {
                             "kind": {"type": "STRING", "enum": ["count", "measure"]},
                             "column": {"type": "STRING"},
-                            "aggregation": {"type": "STRING", "enum": ["sum", "average"]},
+                            "aggregation": {"type": "STRING", "enum": ["sum", "average", "median"]},
                         },
                     },
                     "columns": {
@@ -67,7 +70,7 @@ _CLASSIFY_SCHEMA = {
                                 "right_column": {"type": "STRING"},
                                 "numerator_column": {"type": "STRING"},
                                 "denominator_column": {"type": "STRING"},
-                                "aggregation": {"type": "STRING", "enum": ["sum", "average"]},
+                                "aggregation": {"type": "STRING", "enum": ["sum", "average", "median"]},
                                 "as_percent": {"type": "BOOLEAN"},
                             },
                             "required": ["kind", "label"],
@@ -100,7 +103,7 @@ _CLASSIFY_SCHEMA = {
                             "properties": {
                                 "kind": {"type": "STRING", "enum": ["count", "measure"]},
                                 "column": {"type": "STRING"},
-                                "aggregation": {"type": "STRING", "enum": ["sum", "average"]},
+                                "aggregation": {"type": "STRING", "enum": ["sum", "average", "median"]},
                                 "label": {"type": "STRING"},
                             },
                         },
@@ -118,14 +121,30 @@ _CLASSIFY_SCHEMA = {
 def _build_prompt(metadata: dict, goal: str, description: str) -> str:
     """Compose the Pass 1 instruction from the dataset metadata + the user's intent."""
     return (
-        "You are a data analyst classifying a business spreadsheet and planning "
-        "the most useful analysis for the user's stated goal.\n\n"
+        "You are a data analyst classifying a dataset from ANY domain (business, "
+        "health, science, government, sports, demographics, finance, etc.) and "
+        "planning the most useful analysis for the user's stated goal.\n\n"
         f"Dataset description (from the user): {description}\n"
         f"Analysis goal (from the user): {goal}\n\n"
         "Given the column names, inferred types, and sample rows, return:\n"
-        "- dataset_type: a short label (e.g. 'sales', 'inventory', 'hr').\n"
-        "- entities: map columns to roles 'amount' (money/measure), 'date', "
-        "'category', 'id'.\n"
+        "- dataset_type: a short label (e.g. 'sales', 'health', 'climate', 'hr').\n"
+        "- entities: map columns to roles 'amount' (a numeric measure), 'date', "
+        "'category', 'id'. For every measure, set `aggregation` by whether the "
+        "quantity is ADDITIVE across rows:\n"
+        "    • sum — additive amounts/counts (sales, revenue, units, headcount, "
+        "annual CO2 emissions, number of cases).\n"
+        "    • average — intensive/normalized values where adding rows is "
+        "meaningless (rates, ratios, percentages, prices, ages, life expectancy, "
+        "temperatures, scores, indices, per-capita / GDP-per-capita, densities).\n"
+        "    • median — like average, but for skewed/outlier-heavy values "
+        "(incomes, house prices).\n"
+        "  Examples: life expectancy per country-year → average; GDP per capita → "
+        "average; annual CO2 emissions → sum; test score → average.\n"
+        "  A numeric column that is really a YEAR or time index (e.g. 1990, 2000, "
+        "2010) is a time/dimension axis — give it role 'date' or 'category', "
+        "NEVER 'amount', and never sum it. Latitude/longitude/zip/postal/"
+        "coordinate-like numeric columns are identifiers (role 'id'), not "
+        "measures.\n"
         "- recommended_kpis: 3-6 short KPI names.\n"
         "- tables: 1-3 tables that best answer the user's goal. Each has a "
         "`dimension` (category column), a one-sentence `description` (what it shows "
@@ -133,7 +152,8 @@ def _build_prompt(metadata: dict, goal: str, description: str) -> str:
         "    • count: {} — number of records per group (USE THIS when there is no "
         "numeric measure, e.g. demographic data).\n"
         "    • measure: {column, aggregation} — 'sum' for additive amounts, "
-        "'average' for rates/percentages/prices/scores.\n"
+        "'average' for rates/percentages/prices/scores, 'median' for skewed "
+        "values. Use the same aggregation you set for that column's entity.\n"
         "    • difference / ratio / share — agg(left)−agg(right) / agg(num)/agg(den) "
         "/ group's % of the column total.\n"
         "  To COMPARE one category across another category's values (e.g. 'compare "
@@ -174,11 +194,12 @@ def needs_classification(column_info: dict) -> bool:
 
 
 def classify_dataset(metadata: dict, goal: str = "", description: str = "") -> dict:
-    """Run Pass 1 and return {dataset_type, entities, recommended_kpis,
-    measure_aggregations, primary_breakdown}.
+    """Run Pass 1 and return {dataset_type, entities, recommended_kpis, tables,
+    charts}. Each measure entity carries a per-column `aggregation`
+    (sum/average/median) — the single source of truth the engines resolve.
 
-    Goal/description make it tailor the aggregation choices and the primary
-    breakdown. Tries the primary model, then a fallback model if it's exhausted/
+    Goal/description make it tailor the aggregation choices and the analysis
+    design. Tries the primary model, then a fallback model if it's exhausted/
     overloaded (per-model free-tier quotas mean a different model may still have
     capacity). Raises if all models fail — the pipeline then falls back to the
     deterministic heuristic classification (the free floor). temperature=0 for

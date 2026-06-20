@@ -13,8 +13,10 @@ from __future__ import annotations
 import pandas as pd
 
 from core.engines._util import (
-    default_aggregation,
+    AGGREGATIONS,
+    apply_agg,
     first_role_column,
+    measure_aggregation,
     numeric_columns,
     numeric_measure_columns,
 )
@@ -30,7 +32,12 @@ _ALLOWED = _LINE_TYPES | _BAR_TYPES | {"pie", "scatter"}
 
 
 def _norm_agg(value) -> str:
-    return value if value in ("sum", "average") else "sum"
+    return value if value in AGGREGATIONS else "sum"
+
+
+def _pivot_aggfunc(agg: str) -> str:
+    """Map a resolved aggregation verb to a pandas pivot_table aggfunc name."""
+    return {"average": "mean", "median": "median"}.get(agg, "sum")
 
 
 _FONT = "IBM Plex Sans, system-ui, sans-serif"
@@ -91,7 +98,7 @@ def _series_value(df, keys, spec, numeric):
     if col not in numeric:
         return None
     g = pd.to_numeric(df[col], errors="coerce").groupby(keys)
-    s = g.sum() if _norm_agg(spec.get("aggregation")) == "sum" else g.mean()
+    s = apply_agg(g, _norm_agg(spec.get("aggregation")))
     return s, (spec.get("label") or col)
 
 
@@ -126,7 +133,7 @@ def _split_series(df, x, split_by, metric_spec, x_is_date, numeric):
     if (metric_spec or {}).get("kind") == "measure" and col in numeric:
         pt = df.assign(_x=keys).pivot_table(
             index="_x", columns=split_by, values=col,
-            aggfunc=("sum" if _norm_agg(metric_spec.get("aggregation")) == "sum" else "mean"),
+            aggfunc=_pivot_aggfunc(_norm_agg(metric_spec.get("aggregation"))),
         )
     else:
         pt = pd.crosstab(keys, df[split_by])
@@ -150,7 +157,7 @@ def _pie_data(df, x, spec, numeric):
     else:
         col = spec["column"]
         g = pd.to_numeric(df[col], errors="coerce").groupby(df[x])
-        s = g.sum() if _norm_agg(spec.get("aggregation")) == "sum" else g.mean()
+        s = apply_agg(g, _norm_agg(spec.get("aggregation")))
     s = s.dropna().sort_values(ascending=False)
     if s.empty:
         return []
@@ -238,15 +245,16 @@ def _default_charts(df, entities, column_info, numeric, cols) -> list[dict]:
     cat_col = first_role_column(df, entities, "category")
     if measures:
         m = measures[0]
+        agg = measure_aggregation(m, entities, column_info)
         if date_col:
             charts_spec = {"type": "line", "title": f"{m} over time", "description": f"How {m} changes over time.",
-                           "x": date_col, "x_kind": "date", "series": [{"column": m, "aggregation": "sum", "label": m}]}
+                           "x": date_col, "x_kind": "date", "series": [{"column": m, "aggregation": agg, "label": m}]}
             c = _build_chart(df, charts_spec, numeric, cols)
             if c:
                 charts.append(c)
         if cat_col:
             charts_spec = {"type": "bar", "title": f"{m} by {cat_col}", "description": f"{m} for each {cat_col}.",
-                           "x": cat_col, "x_kind": "category", "series": [{"column": m, "aggregation": default_aggregation(m), "label": m}]}
+                           "x": cat_col, "x_kind": "category", "series": [{"column": m, "aggregation": agg, "label": m}]}
             c = _build_chart(df, charts_spec, numeric, cols)
             if c:
                 charts.append(c)

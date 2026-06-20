@@ -39,12 +39,15 @@ def _compute(df, column_info, goal: str, description: str) -> tuple[dict, dict]:
     classification = validate_entities(classification, df, column_info)
     entities = classification["entities"]
 
+    # AI-designed composite tables (validated); Python computes every value.
+    # run_tables also reports why any column was dropped (e.g. a non-additive share).
+    tables_out = tables.run_tables(df, classification.get("tables"), column_info, entities)
     results = {
         "kpis": kpi.run_kpi(df, entities, column_info),
         "trend": trend.run_trend(df, entities, column_info),
         "anomalies": anomaly.run_anomaly(df, entities, column_info),
-        # AI-designed composite tables (validated); Python computes every value.
-        "tables": tables.run_tables(df, classification.get("tables"), column_info, entities)["tables"],
+        "tables": tables_out["tables"],
+        "table_notes": tables_out.get("notes", []),
         "charts": chart.run_chart(df, entities, column_info, classification.get("charts"))["charts"],
         "classification_source": source,
     }
@@ -53,7 +56,7 @@ def _compute(df, column_info, goal: str, description: str) -> tuple[dict, dict]:
 
 def _report_notes(column_info: dict, results: dict) -> list[str]:
     """Plain-language reasons shown at the top when a section can't be built."""
-    notes = []
+    notes = list(results.get("table_notes", []))
     cats = [c for c, i in column_info.items() if i.get("inferred_type") == "categorical"]
     dates = [c for c, i in column_info.items() if i.get("inferred_type") == "date"]
     if not results["tables"]:
